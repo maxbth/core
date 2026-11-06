@@ -18,6 +18,7 @@ from homeassistant.components.overkiz.const import DOMAIN
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
+from homeassistant.setup import async_setup_component
 
 from .test_config_flow import (
     MOCK_GATEWAY_RESPONSE,
@@ -561,3 +562,48 @@ async def test_migration_minor_3_to_4_without_unique_id(hass: HomeAssistant) -> 
 
     assert mock_entry.minor_version == 4
     assert mock_entry.unique_id is None
+
+
+@pytest.mark.usefixtures("mock_setup_entry")
+@pytest.mark.parametrize("api_type", ["cloud", "local"])
+async def test_early_hybrid_version_2_entry_is_migrated(
+    hass: HomeAssistant, api_type: str
+) -> None:
+    """Test entries stored at version 2.1 by early hybrid builds still load."""
+    mock_entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=f"{TEST_GATEWAY_ID}-{api_type}",
+        version=2,
+        minor_version=1,
+        data={"hub": TEST_SERVER, "api_type": api_type},
+    )
+    mock_entry.add_to_hass(hass)
+
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+
+    assert mock_entry.state is config_entries.ConfigEntryState.LOADED
+    assert mock_entry.version == 1
+    assert mock_entry.minor_version == 4
+    assert mock_entry.unique_id == f"{TEST_GATEWAY_ID}-{api_type}"
+
+
+@pytest.mark.usefixtures("mock_setup_entry")
+async def test_other_future_version_entry_is_not_downgraded(
+    hass: HomeAssistant,
+) -> None:
+    """Test entries at an unknown future version are left alone."""
+    mock_entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=f"{TEST_GATEWAY_ID}-cloud",
+        version=2,
+        minor_version=2,
+        data={"hub": TEST_SERVER, "api_type": "cloud"},
+    )
+    mock_entry.add_to_hass(hass)
+
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+
+    assert mock_entry.state is config_entries.ConfigEntryState.MIGRATION_ERROR
+    assert mock_entry.version == 2

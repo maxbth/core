@@ -99,6 +99,7 @@ type OverkizDataConfigEntry = ConfigEntry[HomeAssistantOverkizData]
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Overkiz component."""
     async_setup_services(hass)
+    _async_downgrade_early_hybrid_entries(hass)
 
     # Auto-import Rexel's fixed public OAuth2 client (PKCE, no secret).
     await async_import_client_credential(
@@ -108,6 +109,26 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
 
     return True
+
+
+@callback
+def _async_downgrade_early_hybrid_entries(hass: HomeAssistant) -> None:
+    """Move entries from early hybrid builds back to config entry version 1.
+
+    An early hybrid mode build stored the API type suffixed unique_id at
+    version 2.1. Home Assistant refuses to load entries with a higher major
+    version than the config flow, so this runs before any entry is set up.
+    Version 1.2 resumes the regular migrations: those builds already
+    rewrote the StrEnum entity unique_ids, and the API type suffix step
+    skips unique_ids that already carry one.
+    """
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.version == 2 and entry.minor_version == 1:
+            LOGGER.info(
+                "Moving entry %s from early hybrid version 2.1 to version 1.2",
+                entry.title,
+            )
+            hass.config_entries.async_update_entry(entry, version=1, minor_version=2)
 
 
 async def create_client(
