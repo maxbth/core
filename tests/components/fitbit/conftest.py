@@ -1,16 +1,19 @@
 """Test fixtures for fitbit."""
 
 from collections.abc import Awaitable, Callable
-import datetime
+import datetime as dt
 from http import HTTPStatus
 import time
 from typing import Any
 from unittest.mock import patch
 
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from requests_mock.mocker import Mocker
 
 from homeassistant.components.application_credentials import (
+    DOMAIN as APPLICATION_CREDENTIALS_DOMAIN,
     ClientCredential,
     async_import_client_credential,
 )
@@ -18,9 +21,6 @@ from homeassistant.components.fitbit.const import DOMAIN, OAUTH_SCOPES
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-
-from tests.common import MockConfigEntry
-from tests.test_util.aiohttp import AiohttpClientMocker
 
 CLIENT_ID = "1234"
 CLIENT_SECRET = "5678"
@@ -98,7 +98,7 @@ def mock_config_entry(
 @pytest.fixture
 async def setup_credentials(hass: HomeAssistant) -> None:
     """Fixture to setup credentials."""
-    assert await async_setup_component(hass, "application_credentials", {})
+    assert await async_setup_component(hass, APPLICATION_CREDENTIALS_DOMAIN, {})
     await async_import_client_credential(
         hass,
         DOMAIN,
@@ -124,7 +124,7 @@ def mock_imported_config_data(
     monitored_resources: list[str] | None,
     configured_unit_system: str | None,
 ) -> dict[str, Any]:
-    """Fixture for the fitbit sensor platform configuration data in configuration.yaml."""
+    """Fixture for the fitbit sensor platform config data."""
     config = {}
     if monitored_resources is not None:
         config["monitored_resources"] = monitored_resources
@@ -190,12 +190,13 @@ def mock_profile_response(
 
 
 @pytest.fixture(name="profile", autouse=True)
-def mock_profile(requests_mock: Mocker, profile_response: dict[str, Any]) -> None:
+def mock_profile(
+    aioclient_mock: AiohttpClientMocker, profile_response: dict[str, Any]
+) -> None:
     """Fixture to setup fake requests made to Fitbit API during config flow."""
-    requests_mock.register_uri(
-        "GET",
+    aioclient_mock.get(
         PROFILE_API_URL,
-        status_code=HTTPStatus.OK,
+        status=HTTPStatus.OK,
         json=profile_response,
     )
 
@@ -220,9 +221,7 @@ def mock_devices(
 
 def timeseries_response(resource: str, value: str) -> dict[str, Any]:
     """Create a timeseries response value."""
-    return {
-        resource: [{"dateTime": datetime.datetime.today().isoformat(), "value": value}]
-    }
+    return {resource: [{"dateTime": dt.datetime.today().isoformat(), "value": value}]}
 
 
 @pytest.fixture(name="register_timeseries")

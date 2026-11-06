@@ -1,5 +1,7 @@
 """Tests for the Switch as X Cover platform."""
 
+from pytest_homeassistant.common import MockConfigEntry
+
 from homeassistant.components.cover import DOMAIN as COVER_DOMAIN, CoverState
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.components.switch_as_x.config_flow import SwitchAsXConfigFlowHandler
@@ -21,8 +23,6 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-
-from tests.common import MockConfigEntry
 
 
 async def test_default_state(hass: HomeAssistant) -> None:
@@ -77,6 +77,7 @@ async def test_service_calls(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "cover.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_OFF
     assert hass.states.get("cover.decorative_lights").state == CoverState.CLOSED
@@ -87,6 +88,7 @@ async def test_service_calls(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "cover.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_ON
     assert hass.states.get("cover.decorative_lights").state == CoverState.OPEN
@@ -97,6 +99,7 @@ async def test_service_calls(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "cover.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_OFF
     assert hass.states.get("cover.decorative_lights").state == CoverState.CLOSED
@@ -107,6 +110,7 @@ async def test_service_calls(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "switch.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_ON
     assert hass.states.get("cover.decorative_lights").state == CoverState.OPEN
@@ -117,6 +121,7 @@ async def test_service_calls(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "switch.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_OFF
     assert hass.states.get("cover.decorative_lights").state == CoverState.CLOSED
@@ -127,6 +132,7 @@ async def test_service_calls(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "switch.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_ON
     assert hass.states.get("cover.decorative_lights").state == CoverState.OPEN
@@ -160,6 +166,7 @@ async def test_service_calls_inverted(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "cover.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_OFF
     assert hass.states.get("cover.decorative_lights").state == CoverState.OPEN
@@ -170,6 +177,7 @@ async def test_service_calls_inverted(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "cover.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_OFF
     assert hass.states.get("cover.decorative_lights").state == CoverState.OPEN
@@ -180,6 +188,7 @@ async def test_service_calls_inverted(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "cover.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_ON
     assert hass.states.get("cover.decorative_lights").state == CoverState.CLOSED
@@ -190,6 +199,7 @@ async def test_service_calls_inverted(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "switch.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_ON
     assert hass.states.get("cover.decorative_lights").state == CoverState.CLOSED
@@ -200,6 +210,7 @@ async def test_service_calls_inverted(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "switch.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_OFF
     assert hass.states.get("cover.decorative_lights").state == CoverState.OPEN
@@ -210,6 +221,7 @@ async def test_service_calls_inverted(hass: HomeAssistant) -> None:
         {CONF_ENTITY_ID: "switch.decorative_lights"},
         blocking=True,
     )
+    await hass.async_block_till_done()
 
     assert hass.states.get("switch.decorative_lights").state == STATE_ON
     assert hass.states.get("cover.decorative_lights").state == CoverState.CLOSED

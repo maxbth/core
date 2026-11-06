@@ -6,7 +6,9 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from requests_mock.mocker import Mocker
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant.typing import ClientSessionGenerator
 
 from homeassistant import config_entries
 from homeassistant.components.fitbit.const import DOMAIN, OAUTH2_AUTHORIZE, OAUTH2_TOKEN
@@ -23,10 +25,6 @@ from .conftest import (
     PROFILE_USER_ID,
     SERVER_ACCESS_TOKEN,
 )
-
-from tests.common import MockConfigEntry
-from tests.test_util.aiohttp import AiohttpClientMocker
-from tests.typing import ClientSessionGenerator
 
 REDIRECT_URL = "https://example.com/auth/external/callback"
 
@@ -69,7 +67,7 @@ async def test_full_flow(
     )
 
     with patch(
-        "homeassistant.components.fitbit.async_setup_entry", return_value=True
+        "homeassistant.components.fitbit.async_setup_entry", return_value=None
     ) as mock_setup:
         await hass.config_entries.flow.async_configure(result["flow_id"])
 
@@ -159,7 +157,6 @@ async def test_api_failure(
     hass: HomeAssistant,
     hass_client_no_auth: ClientSessionGenerator,
     aioclient_mock: AiohttpClientMocker,
-    requests_mock: Mocker,
     setup_credentials: None,
     http_status: HTTPStatus,
     json: Any,
@@ -189,15 +186,15 @@ async def test_api_failure(
     assert resp.status == 200
     assert resp.headers["content-type"] == "text/html; charset=utf-8"
 
+    aioclient_mock.clear_requests()
     aioclient_mock.post(
         OAUTH2_TOKEN,
         json=SERVER_ACCESS_TOKEN,
     )
 
-    requests_mock.register_uri(
-        "GET",
+    aioclient_mock.get(
         PROFILE_API_URL,
-        status_code=http_status,
+        status=http_status,
         json=json,
     )
 
@@ -309,7 +306,7 @@ async def test_reauth_flow(
     )
 
     with patch(
-        "homeassistant.components.fitbit.async_setup_entry", return_value=True
+        "homeassistant.components.fitbit.async_setup_entry", return_value=None
     ) as mock_setup:
         result = await hass.config_entries.flow.async_configure(result["flow_id"])
 
@@ -377,7 +374,7 @@ async def test_reauth_wrong_user_id(
     )
 
     with patch(
-        "homeassistant.components.fitbit.async_setup_entry", return_value=True
+        "homeassistant.components.fitbit.async_setup_entry", return_value=None
     ) as mock_setup:
         result = await hass.config_entries.flow.async_configure(result["flow_id"])
 
@@ -433,7 +430,7 @@ async def test_partial_profile_data(
     )
 
     with patch(
-        "homeassistant.components.fitbit.async_setup_entry", return_value=True
+        "homeassistant.components.fitbit.async_setup_entry", return_value=None
     ) as mock_setup:
         await hass.config_entries.flow.async_configure(result["flow_id"])
 

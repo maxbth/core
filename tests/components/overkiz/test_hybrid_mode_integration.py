@@ -5,6 +5,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, Mock, patch
 
 from pyoverkiz.enums import Protocol, UIClass, UIWidget
+from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.components.overkiz.const import DOMAIN
 from homeassistant.config_entries import ConfigEntryState
@@ -19,13 +20,12 @@ from .test_config_flow import (
     TEST_TOKEN,
 )
 
-from tests.common import MockConfigEntry
-
 
 def _create_mock_device(device_url: str) -> Mock:
     """Create a mock Device with the given URL."""
     device = Mock()
     device.device_url = device_url
+    device.identifier.gateway_id = TEST_GATEWAY_ID
     device.widget = UIWidget.POD
     device.ui_class = UIClass.POD
     device.protocol = Protocol.IO
@@ -55,7 +55,7 @@ async def test_cloud_waits_for_local_to_load(
         domain=DOMAIN,
         unique_id=f"{TEST_GATEWAY_ID}-local",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "host": TEST_HOST,
             "token": TEST_TOKEN,
@@ -71,7 +71,7 @@ async def test_cloud_waits_for_local_to_load(
         domain=DOMAIN,
         unique_id=f"{TEST_GATEWAY_ID}-cloud",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "username": TEST_EMAIL,
             "password": TEST_PASSWORD,
@@ -96,7 +96,7 @@ async def test_cloud_waits_for_local_to_load(
         "pyoverkiz.client.OverkizClient",
         login=AsyncMock(return_value=True),
         get_setup=AsyncMock(return_value=cloud_setup),
-        get_scenarios=AsyncMock(return_value=[]),
+        get_action_groups=AsyncMock(return_value=[]),
         fetch_events=AsyncMock(return_value=[]),
     ):
         await hass.config_entries.async_setup(cloud_entry.entry_id)
@@ -115,7 +115,7 @@ async def test_local_first_then_cloud_filters_devices(
         domain=DOMAIN,
         unique_id=f"{TEST_GATEWAY_ID}-local",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "host": TEST_HOST,
             "token": TEST_TOKEN,
@@ -143,7 +143,7 @@ async def test_local_first_then_cloud_filters_devices(
         "pyoverkiz.client.OverkizClient",
         login=AsyncMock(return_value=True),
         get_setup=AsyncMock(return_value=local_setup),
-        get_scenarios=AsyncMock(return_value=[]),
+        get_action_groups=AsyncMock(return_value=[]),
         fetch_events=AsyncMock(return_value=[]),
     ):
         await hass.config_entries.async_setup(local_entry.entry_id)
@@ -159,7 +159,7 @@ async def test_local_first_then_cloud_filters_devices(
         domain=DOMAIN,
         unique_id=f"{TEST_GATEWAY_ID}-cloud",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "username": TEST_EMAIL,
             "password": TEST_PASSWORD,
@@ -188,7 +188,7 @@ async def test_local_first_then_cloud_filters_devices(
         "pyoverkiz.client.OverkizClient",
         login=AsyncMock(return_value=True),
         get_setup=AsyncMock(return_value=cloud_setup),
-        get_scenarios=AsyncMock(return_value=[]),
+        get_action_groups=AsyncMock(return_value=[]),
         fetch_events=AsyncMock(return_value=[]),
     ):
         await hass.config_entries.async_setup(cloud_entry.entry_id)

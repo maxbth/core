@@ -1,11 +1,9 @@
 """Update entities for Ubiquiti network devices."""
 
-from __future__ import annotations
-
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 import logging
-from typing import Any
+from typing import Any, override
 
 import aiounifi
 from aiounifi.interfaces.api_handlers import ItemEvent
@@ -19,17 +17,21 @@ from homeassistant.components.update import (
     UpdateEntityFeature,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UnifiConfigEntry
+from .const import DOMAIN
 from .entity import (
     UnifiEntity,
     UnifiEntityDescription,
     async_device_available_fn,
     async_device_device_info_fn,
+    async_device_supported_fn,
 )
 
 LOGGER = logging.getLogger(__name__)
+PARALLEL_UPDATES = 1
 
 
 async def async_device_control_fn(api: aiounifi.Controller, obj_id: str) -> None:
@@ -57,6 +59,7 @@ ENTITY_DESCRIPTIONS: tuple[UnifiUpdateEntityDescription, ...] = (
         device_info_fn=async_device_device_info_fn,
         object_fn=lambda api, obj_id: api.devices[obj_id],
         state_fn=lambda api, device: device.state == 4,
+        supported_fn=async_device_supported_fn,
         unique_id_fn=lambda hub, obj_id: f"device_update-{obj_id}",
     ),
 )
@@ -83,6 +86,7 @@ class UnifiDeviceUpdateEntity[_HandlerT: Devices, _DataT: Device](
     entity_description: UnifiUpdateEntityDescription[_HandlerT, _DataT]
 
     @callback
+    @override
     def async_initiate_state(self) -> None:
         """Initiate entity state."""
         self._attr_supported_features = UpdateEntityFeature.PROGRESS
@@ -91,13 +95,21 @@ class UnifiDeviceUpdateEntity[_HandlerT: Devices, _DataT: Device](
 
         self.async_update_state(ItemEvent.ADDED, self._obj_id)
 
+    @override
     async def async_install(
         self, version: str | None, backup: bool, **kwargs: Any
     ) -> None:
         """Install an update."""
-        await self.entity_description.control_fn(self.api, self._obj_id)
+        try:
+            await self.entity_description.control_fn(self.api, self._obj_id)
+        except aiounifi.AiounifiException as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="action_request_failed",
+            ) from err
 
     @callback
+    @override
     def async_update_state(self, event: ItemEvent, obj_id: str) -> None:
         """Update entity state.
 

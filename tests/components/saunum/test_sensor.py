@@ -1,19 +1,20 @@
 """Test the Saunum sensor platform."""
 
-from __future__ import annotations
-
 from dataclasses import replace
 
 from freezegun.api import FrozenDateTimeFactory
 from pysaunum import SaunumException
 import pytest
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    snapshot_platform,
+)
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.const import STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-
-from tests.common import MockConfigEntry, async_fire_time_changed, snapshot_platform
 
 
 @pytest.fixture
@@ -52,7 +53,7 @@ async def test_sensor_not_created_when_value_is_none(
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
 
-    assert hass.states.get("sensor.saunum_leil_temperature") is None
+    assert hass.states.get("sensor.saunum_leil_current_temperature") is None
     assert hass.states.get("sensor.saunum_leil_heater_elements_active") is None
     assert hass.states.get("sensor.saunum_leil_on_time") is None
 

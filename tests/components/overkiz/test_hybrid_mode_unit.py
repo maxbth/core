@@ -5,6 +5,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant import config_entries
 from homeassistant.components.overkiz import (
@@ -28,8 +29,6 @@ from .test_config_flow import (
     TEST_TOKEN,
 )
 
-from tests.common import MockConfigEntry
-
 pytestmark = pytest.mark.usefixtures("mock_setup_entry")
 
 
@@ -40,7 +39,7 @@ async def test_can_add_cloud_when_local_exists(hass: HomeAssistant) -> None:
         domain=DOMAIN,
         unique_id=f"{TEST_GATEWAY_ID}-local",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "host": TEST_HOST,
             "token": TEST_TOKEN,
@@ -90,7 +89,7 @@ async def test_can_add_local_when_cloud_exists(hass: HomeAssistant) -> None:
         domain=DOMAIN,
         unique_id=f"{TEST_GATEWAY_ID}-cloud",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "username": TEST_EMAIL,
             "password": TEST_PASSWORD,
@@ -140,7 +139,7 @@ async def test_discovery_aborts_when_local_exists(hass: HomeAssistant) -> None:
         domain=DOMAIN,
         unique_id=f"{TEST_GATEWAY_ID}-local",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "host": TEST_HOST,
             "token": TEST_TOKEN,
@@ -170,7 +169,7 @@ async def test_discovery_aborts_when_cloud_exists(hass: HomeAssistant) -> None:
         domain=DOMAIN,
         unique_id=f"{TEST_GATEWAY_ID}-cloud",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "username": TEST_EMAIL,
             "password": TEST_PASSWORD,
@@ -193,12 +192,13 @@ async def test_discovery_aborts_when_cloud_exists(hass: HomeAssistant) -> None:
     assert result["reason"] == "already_configured"
 
 
-async def test_migration_v1_to_v2_cloud(hass: HomeAssistant) -> None:
-    """Test migration of cloud config entry from v1 to v2."""
+async def test_migration_minor_3_to_4_cloud(hass: HomeAssistant) -> None:
+    """Test migration of cloud config entry to the API type suffixed unique_id."""
     mock_entry = MockConfigEntry(
         domain=DOMAIN,
-        unique_id=TEST_GATEWAY_ID,  # Old format (v1)
+        unique_id=TEST_GATEWAY_ID,  # Old format, without API type suffix
         version=1,
+        minor_version=3,
         data={
             "username": TEST_EMAIL,
             "password": TEST_PASSWORD,
@@ -209,20 +209,20 @@ async def test_migration_v1_to_v2_cloud(hass: HomeAssistant) -> None:
     mock_entry.add_to_hass(hass)
 
     # Run migration
-    result = await async_migrate_entry(hass, mock_entry)
+    await async_migrate_entry(hass, mock_entry)
 
-    assert result is True
     assert mock_entry.version == 1
-    assert mock_entry.minor_version == 2
+    assert mock_entry.minor_version == 4
     assert mock_entry.unique_id == f"{TEST_GATEWAY_ID}-cloud"
 
 
-async def test_migration_v1_to_v2_local(hass: HomeAssistant) -> None:
-    """Test migration of local config entry from v1 to v2."""
+async def test_migration_minor_3_to_4_local(hass: HomeAssistant) -> None:
+    """Test migration of local config entry to the API type suffixed unique_id."""
     mock_entry = MockConfigEntry(
         domain=DOMAIN,
-        unique_id=TEST_GATEWAY_ID,  # Old format (v1)
+        unique_id=TEST_GATEWAY_ID,  # Old format, without API type suffix
         version=1,
+        minor_version=3,
         data={
             "host": TEST_HOST,
             "token": TEST_TOKEN,
@@ -234,20 +234,20 @@ async def test_migration_v1_to_v2_local(hass: HomeAssistant) -> None:
     mock_entry.add_to_hass(hass)
 
     # Run migration
-    result = await async_migrate_entry(hass, mock_entry)
+    await async_migrate_entry(hass, mock_entry)
 
-    assert result is True
     assert mock_entry.version == 1
-    assert mock_entry.minor_version == 2
+    assert mock_entry.minor_version == 4
     assert mock_entry.unique_id == f"{TEST_GATEWAY_ID}-local"
 
 
-async def test_migration_v1_to_v2_defaults_to_cloud(hass: HomeAssistant) -> None:
+async def test_migration_minor_3_to_4_defaults_to_cloud(hass: HomeAssistant) -> None:
     """Test migration defaults to cloud when api_type is not set."""
     mock_entry = MockConfigEntry(
         domain=DOMAIN,
-        unique_id=TEST_GATEWAY_ID,  # Old format (v1)
+        unique_id=TEST_GATEWAY_ID,  # Old format, without API type suffix
         version=1,
+        minor_version=3,
         data={
             "username": TEST_EMAIL,
             "password": TEST_PASSWORD,
@@ -258,11 +258,10 @@ async def test_migration_v1_to_v2_defaults_to_cloud(hass: HomeAssistant) -> None
     mock_entry.add_to_hass(hass)
 
     # Run migration
-    result = await async_migrate_entry(hass, mock_entry)
+    await async_migrate_entry(hass, mock_entry)
 
-    assert result is True
     assert mock_entry.version == 1
-    assert mock_entry.minor_version == 2
+    assert mock_entry.minor_version == 4
     assert mock_entry.unique_id == f"{TEST_GATEWAY_ID}-cloud"
 
 
@@ -355,7 +354,7 @@ async def test_find_hybrid_local_entry_skips_cloud_entries(
         domain=DOMAIN,
         unique_id=f"{TEST_GATEWAY_ID}-cloud",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "username": TEST_EMAIL,
             "password": TEST_PASSWORD,
@@ -369,7 +368,7 @@ async def test_find_hybrid_local_entry_skips_cloud_entries(
         domain=DOMAIN,
         unique_id=f"{TEST_GATEWAY_ID}-cloud2",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "username": TEST_EMAIL,
             "password": TEST_PASSWORD,
@@ -393,7 +392,7 @@ async def test_find_hybrid_local_entry_skips_different_gateway(
         domain=DOMAIN,
         unique_id="different-gateway-id-local",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "host": TEST_HOST,
             "token": TEST_TOKEN,
@@ -408,7 +407,7 @@ async def test_find_hybrid_local_entry_skips_different_gateway(
         domain=DOMAIN,
         unique_id=f"{TEST_GATEWAY_ID}-cloud",
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "username": TEST_EMAIL,
             "password": TEST_PASSWORD,
@@ -429,7 +428,7 @@ async def test_reauth_flow_with_invalid_unique_id(hass: HomeAssistant) -> None:
         domain=DOMAIN,
         unique_id=None,  # Invalid - no unique_id
         version=1,
-        minor_version=2,
+        minor_version=4,
         data={
             "username": TEST_EMAIL,
             "password": TEST_PASSWORD,
@@ -450,3 +449,78 @@ async def test_reauth_flow_with_invalid_unique_id(hass: HomeAssistant) -> None:
             },
             data=mock_entry.data,
         )
+
+
+async def test_reconfigure_flow_with_invalid_unique_id(hass: HomeAssistant) -> None:
+    """Test that reconfigure flow raises ValueError when unique_id is invalid."""
+    mock_entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=None,  # Invalid - no unique_id
+        version=1,
+        minor_version=4,
+        data={
+            "username": TEST_EMAIL,
+            "password": TEST_PASSWORD,
+            "hub": TEST_SERVER,
+            "api_type": "cloud",
+        },
+    )
+    mock_entry.add_to_hass(hass)
+
+    with pytest.raises(ValueError, match="Reconfigure flow requires a valid unique_id"):
+        await mock_entry.start_reconfigure_flow(hass)
+
+
+async def test_reconfigure_cloud_to_local_when_local_exists(
+    hass: HomeAssistant,
+) -> None:
+    """Test switching cloud to local aborts when a local entry already exists."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=f"{TEST_GATEWAY_ID}-local",
+        version=1,
+        minor_version=4,
+        data={
+            "host": TEST_HOST,
+            "token": TEST_TOKEN,
+            "verify_ssl": True,
+            "hub": TEST_SERVER,
+            "api_type": "local",
+        },
+    ).add_to_hass(hass)
+    cloud_entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=f"{TEST_GATEWAY_ID}-cloud",
+        version=1,
+        minor_version=4,
+        data={
+            "username": TEST_EMAIL,
+            "password": TEST_PASSWORD,
+            "hub": TEST_SERVER,
+            "api_type": "cloud",
+        },
+    )
+    cloud_entry.add_to_hass(hass)
+
+    result = await cloud_entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "local_or_cloud"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"api_type": "local"}
+    )
+    assert result["step_id"] == "local"
+
+    with patch.multiple(
+        "homeassistant.components.overkiz.config_flow.OverkizClient",
+        login=AsyncMock(return_value=True),
+        get_gateways=AsyncMock(return_value=MOCK_GATEWAY_RESPONSE),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {"host": TEST_HOST, "token": TEST_TOKEN, "verify_ssl": True},
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert cloud_entry.unique_id == f"{TEST_GATEWAY_ID}-cloud"
+    assert cloud_entry.data["api_type"] == "cloud"

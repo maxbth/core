@@ -1,6 +1,7 @@
 """Test SMHI component setup process."""
 
 from pysmhi import SMHIFirePointForecast, SMHIPointForecast
+from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.components.smhi.const import DOMAIN
 from homeassistant.config_entries import ConfigEntryState
@@ -9,8 +10,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from . import ENTITY_ID, TEST_CONFIG, TEST_CONFIG_MIGRATE
-
-from tests.common import MockConfigEntry
 
 
 async def test_load_and_unload_config_entry(
@@ -78,4 +77,4 @@ async def test_migrate_from_future_version(
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.state == ConfigEntryState.MIGRATION_ERROR
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR

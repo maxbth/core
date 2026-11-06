@@ -1,18 +1,18 @@
 """The Backblaze B2 integration."""
 
-from __future__ import annotations
-
 from datetime import timedelta
 import logging
 from typing import Any
 
-from b2sdk.v2 import B2Api, Bucket, InMemoryAccountInfo, exception
+from b2sdk.v2 import Bucket, exception
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.event import async_track_time_interval
 
+# Import from b2_client to ensure timeout configuration is applied
+from .b2_client import B2Api, InMemoryAccountInfo
 from .const import (
     BACKBLAZE_REALM,
     CONF_APPLICATION_KEY,
@@ -32,7 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 type BackblazeConfigEntry = ConfigEntry[Bucket]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: BackblazeConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: BackblazeConfigEntry) -> None:
     """Set up Backblaze B2 from a config entry."""
 
     info = InMemoryAccountInfo()
@@ -41,7 +41,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BackblazeConfigEntry) ->
     def _authorize_and_get_bucket_sync() -> Bucket:
         """Synchronously authorize the Backblaze B2 account and retrieve the bucket.
 
-        This function runs in the event loop's executor as b2sdk operations are blocking.
+        This function runs in the event loop's executor as
+        b2sdk operations are blocking.
         """
         b2_api.authorize_account(
             BACKBLAZE_REALM,
@@ -72,7 +73,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: BackblazeConfigEntry) ->
             translation_domain=DOMAIN,
             translation_key="invalid_bucket_name",
         ) from err
-    except exception.ConnectionReset as err:
+    except exception.BadRequest as err:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="bad_request",
+            translation_placeholders={"error_message": str(err)},
+        ) from err
+    except (
+        exception.B2ConnectionError,
+        exception.B2RequestTimeout,
+        exception.ConnectionReset,
+    ) as err:
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN,
             translation_key="cannot_connect",
@@ -103,14 +114,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: BackblazeConfigEntry) ->
 
     hass.async_create_task(async_check_for_repair_issues(hass, entry))
 
-    return True
 
-
-async def async_unload_entry(hass: HomeAssistant, entry: BackblazeConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: BackblazeConfigEntry) -> None:
     """Unload a Backblaze B2 config entry.
 
     Any resources directly managed by this entry that need explicit shutdown
     would be handled here. In this case, the `async_on_state_change` listener
     handles the notification logic on unload.
     """
-    return True

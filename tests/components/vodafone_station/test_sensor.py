@@ -5,6 +5,11 @@ from unittest.mock import AsyncMock, patch
 from aiovodafone.exceptions import AlreadyLogged, CannotAuthenticate, CannotConnect
 from freezegun.api import FrozenDateTimeFactory
 import pytest
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    snapshot_platform,
+)
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.vodafone_station.const import LINE_TYPES, SCAN_INTERVAL
@@ -13,8 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from . import setup_integration
-
-from tests.common import MockConfigEntry, async_fire_time_changed, snapshot_platform
+from .const import TEST_SERIAL_NUMBER
 
 
 async def test_all_entities(
@@ -52,7 +56,9 @@ async def test_active_connection_type(
     """Test device connection type."""
     await setup_integration(hass, mock_config_entry)
 
-    active_connection_entity = "sensor.vodafone_station_m123456789_active_connection"
+    active_connection_entity = (
+        f"sensor.vodafone_station_{TEST_SERIAL_NUMBER}_active_connection"
+    )
 
     assert (state := hass.states.get(active_connection_entity))
     assert state.state == STATE_UNKNOWN
@@ -80,7 +86,7 @@ async def test_uptime(
     await setup_integration(hass, mock_config_entry)
 
     uptime = "2024-11-19T20:19:00+00:00"
-    uptime_entity = "sensor.vodafone_station_m123456789_uptime"
+    uptime_entity = f"sensor.vodafone_station_{TEST_SERIAL_NUMBER}_uptime"
 
     assert (state := hass.states.get(uptime_entity))
     assert state.state == uptime
@@ -119,5 +125,7 @@ async def test_coordinator_client_connector_error(
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
 
-    assert (state := hass.states.get("sensor.vodafone_station_m123456789_uptime"))
+    assert (
+        state := hass.states.get(f"sensor.vodafone_station_{TEST_SERIAL_NUMBER}_uptime")
+    )
     assert state.state == STATE_UNAVAILABLE

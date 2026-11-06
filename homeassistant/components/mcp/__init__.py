@@ -1,16 +1,15 @@
 """The Model Context Protocol integration."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
-from typing import cast
+from typing import cast, override
 
 from homeassistant.components.application_credentials import AuthorizationServer
+from homeassistant.const import CONF_ACCESS_TOKEN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_entry_oauth2_flow, llm
 
 from .application_credentials import authorization_server_context
-from .const import CONF_ACCESS_TOKEN, CONF_AUTHORIZATION_URL, CONF_TOKEN_URL, DOMAIN
+from .const import CONF_AUTHORIZATION_URL, CONF_SLUG, CONF_TOKEN_URL, DOMAIN
 from .coordinator import ModelContextProtocolCoordinator, TokenManager
 from .types import ModelContextProtocolConfigEntry
 
@@ -38,11 +37,26 @@ async def async_get_config_entry_implementation(
         )
 
 
+def _load_jsonschema() -> None:
+    """Load jsonschema and its bundled metaschemas.
+
+    The MCP client imports them lazily to validate tool output, which would
+    otherwise do blocking file I/O in the event loop on the first tool call.
+    """
+    from jsonschema.validators import Draft202012Validator  # noqa: PLC0415
+
+    Draft202012Validator.check_schema({})
+
+
 async def _create_token_manager(
     hass: HomeAssistant, entry: ModelContextProtocolConfigEntry
 ) -> TokenManager | None:
-    """Create a OAuth token manager for the config entry if the server requires authentication."""
-    if not (implementation := await async_get_config_entry_implementation(hass, entry)):
+    """Create a OAuth token manager for the config entry.
+
+    Returns None if the server does not require authentication.
+    """
+    implementation = await async_get_config_entry_implementation(hass, entry)
+    if not implementation:
         return None
 
     session = config_entry_oauth2_flow.OAuth2Session(hass, entry, implementation)
@@ -56,17 +70,19 @@ async def _create_token_manager(
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ModelContextProtocolConfigEntry
-) -> bool:
+) -> None:
     """Set up Model Context Protocol from a config entry."""
+    await hass.async_add_executor_job(_load_jsonschema)
     token_manager = await _create_token_manager(hass, entry)
     coordinator = ModelContextProtocolCoordinator(hass, entry, token_manager)
     await coordinator.async_config_entry_first_refresh()
 
+    api_id = f"{DOMAIN}-{entry.data.get(CONF_SLUG, entry.entry_id)}"
     unsub = llm.async_register_api(
         hass,
         ModelContextProtocolAPI(
             hass=hass,
-            id=f"{DOMAIN}-{entry.entry_id}",
+            id=api_id,
             name=entry.title,
             coordinator=coordinator,
         ),
@@ -75,14 +91,11 @@ async def async_setup_entry(
 
     entry.runtime_data = coordinator
 
-    return True
-
 
 async def async_unload_entry(
     hass: HomeAssistant, entry: ModelContextProtocolConfigEntry
-) -> bool:
+) -> None:
     """Unload a config entry."""
-    return True
 
 
 @dataclass(kw_only=True)
@@ -91,6 +104,7 @@ class ModelContextProtocolAPI(llm.API):
 
     coordinator: ModelContextProtocolCoordinator
 
+    @override
     async def async_get_api_instance(
         self, llm_context: llm.LLMContext
     ) -> llm.APIInstance:

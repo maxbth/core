@@ -12,10 +12,11 @@ from syrupy.assertion import SnapshotAssertion
 from homeassistant.components.ecovacs.const import DOMAIN
 from homeassistant.components.ecovacs.controller import EcovacsController
 from homeassistant.components.lawn_mower import (
-    DOMAIN as PLATFORM_DOMAIN,
+    DOMAIN as LAWN_MOWER_DOMAIN,
     SERVICE_DOCK,
     SERVICE_PAUSE,
     SERVICE_START_MOWING,
+    SERVICE_STOP,
     LawnMowerActivity,
 )
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNKNOWN, Platform
@@ -73,6 +74,31 @@ async def test_lawn_mower(
     assert state.state == LawnMowerActivity.DOCKED
 
 
+@pytest.mark.parametrize("device_fixture", ["5xu9h3"])
+@pytest.mark.parametrize(
+    ("bot_state", "expected"),
+    [
+        pytest.param(State.IDLE, LawnMowerActivity.IDLE, id="idle"),
+        pytest.param(State.CLEANING, LawnMowerActivity.MOWING, id="cleaning"),
+        pytest.param(State.RETURNING, LawnMowerActivity.RETURNING, id="returning"),
+        pytest.param(State.DOCKED, LawnMowerActivity.DOCKED, id="docked"),
+        pytest.param(State.ERROR, LawnMowerActivity.ERROR, id="error"),
+        pytest.param(State.PAUSED, LawnMowerActivity.PAUSED, id="paused"),
+    ],
+)
+async def test_lawn_mower_activity(
+    hass: HomeAssistant,
+    controller: EcovacsController,
+    bot_state: State,
+    expected: LawnMowerActivity,
+) -> None:
+    """Test the bot state is mapped to the lawn mower activity."""
+    await notify_and_wait(hass, controller.devices[0].events, StateEvent(bot_state))
+
+    assert (state := hass.states.get("lawn_mower.goat_g1"))
+    assert state.state == expected
+
+
 @dataclass(frozen=True)
 class MowerTestCase:
     """Mower test."""
@@ -91,6 +117,7 @@ class MowerTestCase:
                 MowerTestCase(Charge(), SERVICE_DOCK),
                 MowerTestCase(CleanV2(CleanAction.PAUSE), SERVICE_PAUSE),
                 MowerTestCase(CleanV2(CleanAction.START), SERVICE_START_MOWING),
+                MowerTestCase(CleanV2(CleanAction.STOP), SERVICE_STOP),
             ],
         ),
     ],
@@ -108,7 +135,7 @@ async def test_mover_services(
     for test in tests:
         device._execute_command.reset_mock()
         await hass.services.async_call(
-            PLATFORM_DOMAIN,
+            LAWN_MOWER_DOMAIN,
             test.service_name,
             {ATTR_ENTITY_ID: entity_id},
             blocking=True,

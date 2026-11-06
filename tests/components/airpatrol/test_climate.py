@@ -1,11 +1,19 @@
 """Test the AirPatrol climate platform."""
 
+from collections.abc import Generator
 from datetime import timedelta
 from typing import Any
+from unittest.mock import patch
 
 from airpatrol.api import AirPatrolAPI
 from freezegun.api import FrozenDateTimeFactory
 import pytest
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    SnapshotAssertion,
+    async_fire_time_changed,
+    snapshot_platform,
+)
 
 from homeassistant.components.airpatrol.climate import (
     HA_TO_AP_FAN_MODES,
@@ -25,6 +33,7 @@ from homeassistant.components.climate import (
     SERVICE_SET_TEMPERATURE,
     SWING_OFF,
     SWING_ON,
+    ClimateEntityStateAttribute,
     HVACMode,
 )
 from homeassistant.const import (
@@ -32,16 +41,20 @@ from homeassistant.const import (
     CONF_ENTITY_ID,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
+    Platform,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from tests.common import (
-    MockConfigEntry,
-    SnapshotAssertion,
-    async_fire_time_changed,
-    snapshot_platform,
-)
+
+@pytest.fixture(autouse=True)
+def override_platforms() -> Generator[None]:
+    """Override the platforms to load for airpatrol."""
+    with patch(
+        "homeassistant.components.airpatrol.PLATFORMS",
+        [Platform.CLIMATE],
+    ):
+        yield
 
 
 @pytest.mark.parametrize(
@@ -109,7 +122,7 @@ async def test_climate_set_temperature(
     TARGET_TEMP = 25.0
 
     state = hass.states.get("climate.living_room")
-    assert state.attributes[ATTR_TEMPERATURE] == 22.0
+    assert state.attributes[ClimateEntityStateAttribute.TARGET_TEMPERATURE] == 22.0
 
     climate_data["ParametersData"]["PumpTemp"] = f"{TARGET_TEMP:.3f}"
     await hass.services.async_call(
@@ -123,7 +136,9 @@ async def test_climate_set_temperature(
 
     get_client.set_unit_climate_data.assert_called_once()
     state = hass.states.get("climate.living_room")
-    assert state.attributes[ATTR_TEMPERATURE] == TARGET_TEMP
+    assert (
+        state.attributes[ClimateEntityStateAttribute.TARGET_TEMPERATURE] == TARGET_TEMP
+    )
 
 
 async def test_climate_set_hvac_mode(
@@ -159,7 +174,7 @@ async def test_climate_set_fan_mode(
 ) -> None:
     """Test setting fan mode."""
     state = hass.states.get("climate.living_room")
-    assert state.attributes[ATTR_FAN_MODE] == FAN_HIGH
+    assert state.attributes[ClimateEntityStateAttribute.FAN_MODE] == FAN_HIGH
 
     climate_data["ParametersData"]["FanSpeed"] = HA_TO_AP_FAN_MODES[FAN_LOW]
     await hass.services.async_call(
@@ -173,7 +188,7 @@ async def test_climate_set_fan_mode(
 
     get_client.set_unit_climate_data.assert_called_once()
     state = hass.states.get("climate.living_room")
-    assert state.attributes[ATTR_FAN_MODE] == FAN_LOW
+    assert state.attributes[ClimateEntityStateAttribute.FAN_MODE] == FAN_LOW
 
 
 async def test_climate_set_swing_mode(
@@ -184,7 +199,7 @@ async def test_climate_set_swing_mode(
 ) -> None:
     """Test setting swing mode."""
     state = hass.states.get("climate.living_room")
-    assert state.attributes[ATTR_SWING_MODE] == SWING_OFF
+    assert state.attributes[ClimateEntityStateAttribute.SWING_MODE] == SWING_OFF
 
     climate_data["ParametersData"]["Swing"] = HA_TO_AP_SWING_MODES[SWING_ON]
     await hass.services.async_call(
@@ -198,7 +213,7 @@ async def test_climate_set_swing_mode(
 
     get_client.set_unit_climate_data.assert_called_once()
     state = hass.states.get("climate.living_room")
-    assert state.attributes[ATTR_SWING_MODE] == SWING_ON
+    assert state.attributes[ClimateEntityStateAttribute.SWING_MODE] == SWING_ON
 
 
 @pytest.mark.parametrize(
@@ -300,7 +315,7 @@ async def test_climate_set_temperature_api_error(
 ) -> None:
     """Test async_set_temperature handles API error."""
     state = hass.states.get("climate.living_room")
-    assert state.attributes[ATTR_TEMPERATURE] == 22.0
+    assert state.attributes[ClimateEntityStateAttribute.TARGET_TEMPERATURE] == 22.0
 
     get_client.set_unit_climate_data.side_effect = Exception("API Error")
 
@@ -314,7 +329,7 @@ async def test_climate_set_temperature_api_error(
     )
 
     state = hass.states.get("climate.living_room")
-    assert state.attributes[ATTR_TEMPERATURE] == 22.0
+    assert state.attributes[ClimateEntityStateAttribute.TARGET_TEMPERATURE] == 22.0
 
 
 @pytest.mark.parametrize(
@@ -341,7 +356,7 @@ async def test_climate_fan_mode_invalid(
 ) -> None:
     """Test fan_mode with unexpected value."""
     state = hass.states.get("climate.living_room")
-    assert state.attributes[ATTR_FAN_MODE] is None
+    assert state.attributes[ClimateEntityStateAttribute.FAN_MODE] is None
 
 
 @pytest.mark.parametrize(
@@ -367,4 +382,4 @@ async def test_climate_swing_mode_invalid(
 ) -> None:
     """Test swing_mode with unexpected value."""
     state = hass.states.get("climate.living_room")
-    assert state.attributes[ATTR_SWING_MODE] is None
+    assert state.attributes[ClimateEntityStateAttribute.SWING_MODE] is None

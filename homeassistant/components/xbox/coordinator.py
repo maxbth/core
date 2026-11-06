@@ -1,36 +1,28 @@
 """Coordinator for the xbox integration."""
 
-from __future__ import annotations
-
+from abc import abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from http import HTTPStatus
 import logging
+from typing import override
 
-from httpx import HTTPStatusError, RequestError, TimeoutException
+from httpx2 import HTTPStatusError, RequestError, TimeoutException
 from pythonxbox.api.client import XboxLiveClient
 from pythonxbox.api.provider.catalog.const import SYSTEM_PFN_ID_MAP
 from pythonxbox.api.provider.catalog.models import AlternateIdType, Product
 from pythonxbox.api.provider.people.models import Person
 from pythonxbox.api.provider.smartglass.models import (
-    SmartglassConsoleList,
+    SmartglassConsole,
     SmartglassConsoleStatus,
 )
 from pythonxbox.api.provider.titlehub.models import Title
+from pythonxbox.common.exceptions import RateLimitExceededException
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.config_entry_oauth2_flow import (
-    ImplementationUnavailableError,
-    OAuth2Session,
-    async_get_config_entry_implementation,
-)
-from homeassistant.helpers.httpx_client import get_async_client
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from . import api
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,32 +40,33 @@ class ConsoleData:
 
 @dataclass
 class XboxData:
-    """Xbox dataclass for update coordinator."""
+    """Xbox dataclass for presence update coordinator."""
 
-    consoles: dict[str, ConsoleData] = field(default_factory=dict)
     presence: dict[str, Person] = field(default_factory=dict)
     title_info: dict[str, Title] = field(default_factory=dict)
+    achievement_totals: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
 class XboxCoordinators:
     """Xbox coordinators."""
 
-    status: XboxUpdateCoordinator
     consoles: XboxConsolesCoordinator
+    status: XboxConsoleStatusCoordinator
+    presence: XboxPresenceCoordinator
 
 
-class XboxUpdateCoordinator(DataUpdateCoordinator[XboxData]):
-    """Store Xbox Console Status."""
+class XboxBaseCoordinator[_DataT](DataUpdateCoordinator[_DataT]):
+    """Base coordinator for Xbox."""
 
     config_entry: XboxConfigEntry
-    consoles: SmartglassConsoleList
-    client: XboxLiveClient
+    _update_inverval: timedelta
 
     def __init__(
         self,
         hass: HomeAssistant,
         config_entry: XboxConfigEntry,
+        client: XboxLiveClient,
     ) -> None:
         """Initialize."""
         super().__init__(
@@ -81,139 +74,154 @@ class XboxUpdateCoordinator(DataUpdateCoordinator[XboxData]):
             _LOGGER,
             config_entry=config_entry,
             name=DOMAIN,
-            update_interval=timedelta(seconds=15),
+            update_interval=self._update_interval,
         )
-        self.data = XboxData()
-        self.current_friends: set[str] = set()
-        self.title_data: dict[str, Title] = {}
+        self.client = client
 
-    async def _async_setup(self) -> None:
-        """Set up coordinator."""
-        try:
-            implementation = await async_get_config_entry_implementation(
-                self.hass, self.config_entry
-            )
-        except ImplementationUnavailableError as e:
-            raise ConfigEntryNotReady(
-                translation_domain=DOMAIN,
-                translation_key="oauth2_implementation_unavailable",
-            ) from e
+    @abstractmethod
+    async def update_data(self) -> _DataT:
+        """Update coordinator data."""
 
-        session = OAuth2Session(self.hass, self.config_entry, implementation)
-        async_session = get_async_client(self.hass)
-        auth = api.AsyncConfigEntryAuth(async_session, session)
-        self.client = XboxLiveClient(auth)
+    @override
+    async def _async_update_data(self) -> _DataT:
+        """Fetch console data."""
 
         try:
-            self.consoles = await self.client.smartglass.get_console_list()
+            return await self.update_data()
         except TimeoutException as e:
-            raise ConfigEntryNotReady(
+            raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="timeout_exception",
             ) from e
         except (RequestError, HTTPStatusError) as e:
             _LOGGER.debug("Xbox exception:", exc_info=True)
-            raise ConfigEntryNotReady(
+            raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="request_exception",
             ) from e
+
+
+class XboxConsolesCoordinator(XboxBaseCoordinator[dict[str, SmartglassConsole]]):
+    """Update list of Xbox consoles."""
+
+    config_entry: XboxConfigEntry
+    _update_interval = timedelta(minutes=10)
+
+    @override
+    async def update_data(self) -> dict[str, SmartglassConsole]:
+        """Fetch console data."""
+
+        consoles = await self.client.smartglass.get_console_list()
 
         _LOGGER.debug(
-            "Found %d consoles: %s",
-            len(self.consoles.result),
-            self.consoles.model_dump(),
+            "Found %d consoles: %s", len(consoles.result), consoles.model_dump()
         )
 
-    async def _async_update_data(self) -> XboxData:
-        """Fetch the latest console status."""
-        # Update Console Status
-        new_console_data: dict[str, ConsoleData] = {}
-        for console in self.consoles.result:
-            current_state = self.data.consoles.get(console.id)
-            try:
-                status = await self.client.smartglass.get_console_status(console.id)
-            except TimeoutException as e:
-                raise UpdateFailed(
-                    translation_domain=DOMAIN,
-                    translation_key="timeout_exception",
-                ) from e
-            except (RequestError, HTTPStatusError) as e:
-                _LOGGER.debug("Xbox exception:", exc_info=True)
-                raise UpdateFailed(
-                    translation_domain=DOMAIN,
-                    translation_key="request_exception",
-                ) from e
-            _LOGGER.debug(
-                "%s status: %s",
-                console.name,
-                status.model_dump(),
-            )
+        return {console.id: console for console in consoles.result}
+
+
+class XboxConsoleStatusCoordinator(XboxBaseCoordinator[dict[str, ConsoleData]]):
+    """Update Xbox console Status."""
+
+    config_entry: XboxConfigEntry
+    _update_interval = timedelta(seconds=10)
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        config_entry: XboxConfigEntry,
+        client: XboxLiveClient,
+        consoles: dict[str, SmartglassConsole],
+    ) -> None:
+        """Initialize."""
+        super().__init__(hass, config_entry, client)
+        self.data: dict[str, ConsoleData] = {}
+
+        self.consoles: dict[str, SmartglassConsole] | None = consoles
+
+    @override
+    async def update_data(self) -> dict[str, ConsoleData]:
+        """Fetch console data."""
+
+        consoles: list[SmartglassConsole] = list(self.async_contexts())
+
+        if not consoles and self.consoles is not None:
+            consoles = list(self.consoles.values())
+            self.consoles = None
+
+        data: dict[str, ConsoleData] = {}
+        for console in consoles:
+            status = await self.client.smartglass.get_console_status(console.id)
+            _LOGGER.debug("%s status: %s", console.name, status.model_dump())
 
             # Setup focus app
-            app_details: Product | None = None
-            if current_state is not None:
-                app_details = current_state.app_details
-
-            if status.focus_app_aumid:
-                if (
-                    not current_state
-                    or status.focus_app_aumid != current_state.status.focus_app_aumid
-                ):
-                    app_id = status.focus_app_aumid.split("!")[0]
-                    id_type = AlternateIdType.PACKAGE_FAMILY_NAME
-                    if app_id in SYSTEM_PFN_ID_MAP:
-                        id_type = AlternateIdType.LEGACY_XBOX_PRODUCT_ID
-                        app_id = SYSTEM_PFN_ID_MAP[app_id][id_type]
-                    try:
-                        catalog_result = (
-                            await self.client.catalog.get_product_from_alternate_id(
-                                app_id, id_type
-                            )
-                        )
-                    except TimeoutException as e:
-                        raise UpdateFailed(
-                            translation_domain=DOMAIN,
-                            translation_key="timeout_exception",
-                        ) from e
-                    except (RequestError, HTTPStatusError) as e:
-                        _LOGGER.debug("Xbox exception:", exc_info=True)
-                        raise UpdateFailed(
-                            translation_domain=DOMAIN,
-                            translation_key="request_exception",
-                        ) from e
-                    else:
-                        if catalog_result.products:
-                            app_details = catalog_result.products[0]
-            else:
-                app_details = None
-
-            new_console_data[console.id] = ConsoleData(
-                status=status, app_details=app_details
+            app_details = (
+                current_state.app_details
+                if (current_state := self.data.get(console.id)) is not None
+                and status.focus_app_aumid
+                else None
             )
 
-        # Update user presence
-        try:
-            batch = await self.client.people.get_friends_by_xuid(self.client.xuid)
+            if status.focus_app_aumid and (
+                not current_state
+                or status.focus_app_aumid != current_state.status.focus_app_aumid
+            ):
+                catalog_result = (
+                    await self.client.catalog.get_product_from_alternate_id(
+                        *self._resolve_app_id(status.focus_app_aumid)
+                    )
+                )
+
+                if catalog_result.products:
+                    app_details = catalog_result.products[0]
+
+            data[console.id] = ConsoleData(status=status, app_details=app_details)
+
+        return data
+
+    def _resolve_app_id(self, focus_app_aumid: str) -> tuple[str, AlternateIdType]:
+        app_id = focus_app_aumid.split("!", maxsplit=1)[0]
+        id_type = AlternateIdType.PACKAGE_FAMILY_NAME
+
+        if app_id in SYSTEM_PFN_ID_MAP:
+            id_type = AlternateIdType.LEGACY_XBOX_PRODUCT_ID
+            app_id = SYSTEM_PFN_ID_MAP[app_id][id_type]
+
+        return app_id, id_type
+
+
+class XboxPresenceCoordinator(XboxBaseCoordinator[XboxData]):
+    """Update list of Xbox consoles."""
+
+    config_entry: XboxConfigEntry
+    _update_interval = timedelta(seconds=30)
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        config_entry: XboxConfigEntry,
+        client: XboxLiveClient,
+    ) -> None:
+        """Initialize."""
+        super().__init__(hass, config_entry, client)
+
+        self.title_data: dict[str, Title] = {}
+        self.achievement_totals: dict[str, int] = {}
+
+    @override
+    async def update_data(self) -> XboxData:
+        """Fetch presence data."""
+
+        me = await self.client.people.get_friend_by_xuid(self.client.xuid)
+
+        presence_data = {self.client.xuid: me.people[0]}
+        if friend_xuids := self.friend_subentries():
             friends = await self.client.people.get_friends_own()
-        except TimeoutException as e:
-            raise UpdateFailed(
-                translation_domain=DOMAIN,
-                translation_key="timeout_exception",
-            ) from e
-        except (RequestError, HTTPStatusError) as e:
-            _LOGGER.debug("Xbox exception:", exc_info=True)
-            raise UpdateFailed(
-                translation_domain=DOMAIN,
-                translation_key="request_exception",
-            ) from e
-        else:
-            presence_data = {self.client.xuid: batch.people[0]}
-            configured_xuids = self.configured_as_entry()
             presence_data.update(
                 {
                     friend.xuid: friend
                     for friend in friends.people
-                    if friend.is_favorite and friend.xuid not in configured_xuids
+                    if friend.xuid in friend_xuids
                 }
             )
 
@@ -232,52 +240,78 @@ class XboxUpdateCoordinator(DataUpdateCoordinator[XboxData]):
                     and presence_detail.title_id
                     == self.title_data[person.xuid].title_id
                 ):
+                    # Nothing below runs again for an unchanged title, so a
+                    # previously failed achievement lookup is retried here.
+                    await self.update_achievement_total(
+                        person.xuid,
+                        presence_detail.title_id,
+                        self.title_data[person.xuid],
+                    )
                     continue
                 try:
-                    title = await self.client.titlehub.get_title_info(
-                        presence_detail.title_id
+                    title = await self.client.titlehub.get_title_info_by_xuid(
+                        person.xuid, presence_detail.title_id
                     )
-                except TimeoutException as e:
-                    raise UpdateFailed(
-                        translation_domain=DOMAIN,
-                        translation_key="timeout_exception",
-                    ) from e
                 except HTTPStatusError as e:
-                    _LOGGER.debug("Xbox exception:", exc_info=True)
                     if e.response.status_code == HTTPStatus.NOT_FOUND:
                         continue
-                    raise UpdateFailed(
-                        translation_domain=DOMAIN,
-                        translation_key="request_exception",
-                    ) from e
-                except RequestError as e:
-                    _LOGGER.debug("Xbox exception:", exc_info=True)
-                    raise UpdateFailed(
-                        translation_domain=DOMAIN,
-                        translation_key="request_exception",
-                    ) from e
+                    raise
                 self.title_data[person.xuid] = title.titles[0]
+                self.achievement_totals.pop(person.xuid, None)
+                await self.update_achievement_total(
+                    person.xuid, presence_detail.title_id, title.titles[0]
+                )
             else:
                 self.title_data.pop(person.xuid, None)
+                self.achievement_totals.pop(person.xuid, None)
             person.last_seen_date_time_utc = self.last_seen_timestamp(person)
-        if (
-            self.current_friends - (new_friends := set(presence_data))
-            or not self.current_friends
-        ):
-            self.remove_stale_devices(new_friends)
-        self.current_friends = new_friends
+        return XboxData(presence_data, self.title_data, self.achievement_totals)
 
-        return XboxData(new_console_data, presence_data, self.title_data)
+    async def update_achievement_total(
+        self, xuid: str, title_id: str, title: Title
+    ) -> None:
+        """Retrieve the real achievement total for a title."""
+
+        # Titlehub reports a total of 0 for Xbox One titles as soon as a single
+        # achievement has been unlocked, which renders the sensor attribute as
+        # "57 / 0". The achievements API still knows the real total. Xbox 360
+        # titles are unaffected and are skipped by this check.
+        if (
+            xuid in self.achievement_totals
+            or title.achievement is None
+            or title.achievement.total_achievements
+        ):
+            return
+
+        try:
+            progress = (
+                await self.client.achievements.get_achievements_xboxone_gameprogress(
+                    xuid, title_id
+                )
+            )
+        except (HTTPStatusError, RateLimitExceededException, RequestError) as e:
+            # Leave the total unset so the next update tries again.
+            _LOGGER.debug(
+                "Unable to retrieve achievement total for %s: %s", title_id, e
+            )
+            return
+
+        # A zero is recorded as well, to stop the retry above.
+        self.achievement_totals[xuid] = progress.paging_info.total_records
 
     def last_seen_timestamp(self, person: Person) -> datetime | None:
         """Returns the most recent of two timestamps."""
 
-        # The Xbox API constantly fluctuates the "last seen" timestamp between two close values,
-        # causing unnecessary updates. We only accept the most recent one as valild to prevent this.
-        if not (prev_data := self.data.presence.get(person.xuid)):
-            return person.last_seen_date_time_utc
+        # The Xbox API constantly fluctuates the "last seen"
+        # timestamp between two close values, causing
+        # unnecessary updates. We only accept the most
+        # recent one as valid to prevent this.
 
-        prev_dt = prev_data.last_seen_date_time_utc
+        prev_dt = (
+            prev_data.last_seen_date_time_utc
+            if self.data and (prev_data := self.data.presence.get(person.xuid))
+            else None
+        )
         cur_dt = person.last_seen_date_time_utc
 
         if prev_dt and cur_dt:
@@ -285,70 +319,10 @@ class XboxUpdateCoordinator(DataUpdateCoordinator[XboxData]):
 
         return cur_dt
 
-    def remove_stale_devices(self, xuids: set[str]) -> None:
-        """Remove stale devices from registry."""
-
-        device_reg = dr.async_get(self.hass)
-        identifiers = (
-            {(DOMAIN, xuid) for xuid in xuids}
-            | {(DOMAIN, console.id) for console in self.consoles.result}
-            | self.configured_as_entry()
-        )
-
-        for device in dr.async_entries_for_config_entry(
-            device_reg, self.config_entry.entry_id
-        ):
-            if not set(device.identifiers) & identifiers:
-                _LOGGER.debug("Removing stale device %s", device.name)
-                device_reg.async_update_device(
-                    device.id, remove_config_entry_id=self.config_entry.entry_id
-                )
-
-    def configured_as_entry(self) -> set[str]:
-        """Get xuids of configured entries."""
-
+    def friend_subentries(self) -> set[str]:
+        """Get configured friend subentries."""
         return {
-            entry.unique_id
-            for entry in self.hass.config_entries.async_entries(DOMAIN)
-            if entry.unique_id is not None
+            friend.unique_id
+            for friend in self.config_entry.subentries.values()
+            if friend.unique_id
         }
-
-
-class XboxConsolesCoordinator(DataUpdateCoordinator[SmartglassConsoleList]):
-    """Update list of Xbox consoles."""
-
-    config_entry: XboxConfigEntry
-
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        config_entry: XboxConfigEntry,
-        coordinator: XboxUpdateCoordinator,
-    ) -> None:
-        """Initialize."""
-        super().__init__(
-            hass,
-            _LOGGER,
-            config_entry=config_entry,
-            name=DOMAIN,
-            update_interval=timedelta(minutes=10),
-        )
-        self.client = coordinator.client
-        self.async_set_updated_data(coordinator.consoles)
-
-    async def _async_update_data(self) -> SmartglassConsoleList:
-        """Fetch console data."""
-
-        try:
-            return await self.client.smartglass.get_console_list()
-        except TimeoutException as e:
-            raise UpdateFailed(
-                translation_domain=DOMAIN,
-                translation_key="timeout_exception",
-            ) from e
-        except (RequestError, HTTPStatusError) as e:
-            _LOGGER.debug("Xbox exception:", exc_info=True)
-            raise UpdateFailed(
-                translation_domain=DOMAIN,
-                translation_key="request_exception",
-            ) from e

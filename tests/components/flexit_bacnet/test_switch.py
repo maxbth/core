@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 from flexit_bacnet import DecodingError
 import pytest
+from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.switch import (
@@ -18,11 +19,10 @@ from homeassistant.helpers import entity_registry as er
 
 from . import setup_with_selected_platforms
 
-from tests.common import MockConfigEntry, snapshot_platform
-
 ENTITY_ID = "switch.device_name_electric_heater"
 
 
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_switches(
     hass: HomeAssistant,
     snapshot: SnapshotAssertion,

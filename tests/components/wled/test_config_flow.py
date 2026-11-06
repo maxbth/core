@@ -4,7 +4,8 @@ from ipaddress import ip_address
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from wled import WLEDConnectionError, WLEDUnsupportedVersionError
+from pytest_homeassistant.common import MockConfigEntry
+from wled import WLEDConnectionError, WLEDError, WLEDUnsupportedVersionError
 
 from homeassistant.components.wled.const import CONF_KEEP_MAIN_LIGHT, DOMAIN
 from homeassistant.config_entries import SOURCE_USER, SOURCE_ZEROCONF
@@ -13,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from tests.common import MockConfigEntry
+CONFIG = {CONF_HOST: "10.10.0.10"}
 
 
 @pytest.mark.usefixtures("mock_setup_entry", "mock_wled")
@@ -61,7 +62,7 @@ async def test_full_reconfigure_flow_success(
     assert result.get("step_id") == "user"
     assert result.get("type") is FlowResultType.FORM
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], user_input={CONF_HOST: "10.10.0.10"}
+        result["flow_id"], user_input=CONFIG
     )
 
     # Assert show text message and close flow
@@ -91,7 +92,7 @@ async def test_full_reconfigure_flow_unique_id_mismatch(
 
     # Input new host value
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], user_input={CONF_HOST: "10.10.0.10"}
+        result["flow_id"], user_input=CONFIG
     )
 
     # Assert Show text message and close flow
@@ -103,7 +104,7 @@ async def test_full_reconfigure_flow_unique_id_mismatch(
 async def test_full_reconfigure_flow_connection_error_and_success(
     hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_wled: MagicMock
 ) -> None:
-    """Test we show user form on WLED connection error and allows user to change host."""
+    """Test user form on WLED connection error allows host change."""
     mock_config_entry.add_to_hass(hass)
 
     # Mock connection error
@@ -117,7 +118,7 @@ async def test_full_reconfigure_flow_connection_error_and_success(
 
     # Input new host value
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], user_input={CONF_HOST: "10.10.0.10"}
+        result["flow_id"], user_input=CONFIG
     )
 
     # Assert form with errors
@@ -129,7 +130,7 @@ async def test_full_reconfigure_flow_connection_error_and_success(
     mock_wled.update.side_effect = None
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], user_input={CONF_HOST: "10.10.0.10"}
+        result["flow_id"], user_input=CONFIG
     )
 
     # Assert show text message and close flow
@@ -212,42 +213,61 @@ async def test_zeroconf_during_onboarding(
     assert len(mock_onboarding.mock_calls) == 1
 
 
-async def test_connection_error(hass: HomeAssistant, mock_wled: MagicMock) -> None:
-    """Test we show user form on WLED connection error."""
-    mock_wled.update.side_effect = WLEDConnectionError
+@pytest.mark.parametrize(
+    ("exception", "errors"),
+    [
+        (WLEDConnectionError, {"base": "cannot_connect"}),
+        (WLEDUnsupportedVersionError, {"base": "unsupported_version"}),
+        (WLEDError, {"base": "invalid_response"}),
+    ],
+)
+@pytest.mark.usefixtures("mock_setup_entry")
+async def test_form_submission_errors(
+    hass: HomeAssistant,
+    mock_wled: MagicMock,
+    exception: type[Exception],
+    errors: dict[str, str],
+) -> None:
+    """Test errors during form submission."""
+    mock_wled.update.side_effect = exception
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
         context={"source": SOURCE_USER},
-        data={CONF_HOST: "example.com"},
+    )
+
+    assert result.get("step_id") == "user"
+    assert result.get("type") is FlowResultType.FORM
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input=CONFIG
     )
 
     assert result.get("type") is FlowResultType.FORM
     assert result.get("step_id") == "user"
-    assert result.get("errors") == {"base": "cannot_connect"}
+    assert result.get("errors") == errors
 
+    mock_wled.update.side_effect = None
 
-async def test_unsupported_version_error(
-    hass: HomeAssistant, mock_wled: MagicMock
-) -> None:
-    """Test we show user form on WLED unsupported version error."""
-    mock_wled.update.side_effect = WLEDUnsupportedVersionError
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": SOURCE_USER},
-        data={CONF_HOST: "example.com"},
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input=CONFIG
     )
 
-    assert result.get("type") is FlowResultType.FORM
-    assert result.get("step_id") == "user"
-    assert result.get("errors") == {"base": "unsupported_version"}
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
 
 
-async def test_zeroconf_connection_error(
-    hass: HomeAssistant, mock_wled: MagicMock
+@pytest.mark.parametrize(
+    ("exception", "reason"),
+    [
+        (WLEDConnectionError, "cannot_connect"),
+        (WLEDUnsupportedVersionError, "unsupported_version"),
+        (WLEDError, "invalid_response"),
+    ],
+)
+async def test_zeroconf_errors(
+    hass: HomeAssistant, mock_wled: MagicMock, exception: Exception, reason: str
 ) -> None:
-    """Test we abort zeroconf flow on WLED connection error."""
-    mock_wled.update.side_effect = WLEDConnectionError
+    """Test we abort the zeroconf flow on errors from the WLED device."""
+    mock_wled.update.side_effect = exception
 
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
@@ -264,45 +284,29 @@ async def test_zeroconf_connection_error(
     )
 
     assert result.get("type") is FlowResultType.ABORT
-    assert result.get("reason") == "cannot_connect"
+    assert result.get("reason") == reason
 
 
-async def test_zeroconf_unsupported_version_error(
-    hass: HomeAssistant, mock_wled: MagicMock
-) -> None:
-    """Test we abort zeroconf flow on WLED unsupported version error."""
-    mock_wled.update.side_effect = WLEDUnsupportedVersionError
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": SOURCE_ZEROCONF},
-        data=ZeroconfServiceInfo(
-            ip_address=ip_address("192.168.1.123"),
-            ip_addresses=[ip_address("192.168.1.123")],
-            hostname="example.local.",
-            name="mock_name",
-            port=None,
-            properties={CONF_MAC: "aabbccddeeff"},
-            type="mock_type",
-        ),
-    )
-
-    assert result.get("type") is FlowResultType.ABORT
-    assert result.get("reason") == "unsupported_version"
-
-
-@pytest.mark.usefixtures("mock_wled")
+@pytest.mark.parametrize("device_mac", ["aabbccddeeff", "AABBCCDDEEFF"])
 async def test_user_device_exists_abort(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_wled: MagicMock,
+    device_mac: str,
 ) -> None:
     """Test we abort zeroconf flow if WLED device already configured."""
+    mock_wled.update.return_value.info.mac_address = device_mac
     mock_config_entry.add_to_hass(hass)
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
         context={"source": SOURCE_USER},
-        data={CONF_HOST: "192.168.1.123"},
+    )
+
+    assert result.get("step_id") == "user"
+    assert result.get("type") is FlowResultType.FORM
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input={CONF_HOST: "192.168.1.123"}
     )
 
     assert result.get("type") is FlowResultType.ABORT
@@ -334,12 +338,14 @@ async def test_zeroconf_without_mac_device_exists_abort(
     assert result.get("reason") == "already_configured"
 
 
+@pytest.mark.parametrize("device_mac", ["aabbccddeeff", "AABBCCDDEEFF"])
 async def test_zeroconf_with_mac_device_exists_abort(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_wled: MagicMock,
+    device_mac: str,
 ) -> None:
-    """Test we abort zeroconf flow if WLED device already configured."""
+    """Test we abort zeroconf flow, without asking the device, if already configured."""
     mock_config_entry.add_to_hass(hass)
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
@@ -350,6 +356,32 @@ async def test_zeroconf_with_mac_device_exists_abort(
             hostname="example.local.",
             name="mock_name",
             port=None,
+            properties={CONF_MAC: device_mac},
+            type="mock_type",
+        ),
+    )
+
+    assert result.get("type") is FlowResultType.ABORT
+    assert result.get("reason") == "already_configured"
+    assert mock_wled.update.call_count == 0
+
+
+async def test_zeroconf_with_mac_updates_host(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_wled: MagicMock,
+) -> None:
+    """Test zeroconf updates the host after the device answers on it."""
+    mock_config_entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_ZEROCONF},
+        data=ZeroconfServiceInfo(
+            ip_address=ip_address("192.168.1.124"),
+            ip_addresses=[ip_address("192.168.1.124")],
+            hostname="example.local.",
+            name="mock_name",
+            port=None,
             properties={CONF_MAC: "aabbccddeeff"},
             type="mock_type",
         ),
@@ -357,6 +389,65 @@ async def test_zeroconf_with_mac_device_exists_abort(
 
     assert result.get("type") is FlowResultType.ABORT
     assert result.get("reason") == "already_configured"
+    assert mock_config_entry.data[CONF_HOST] == "192.168.1.124"
+    assert mock_wled.update.call_count == 1
+
+
+async def test_zeroconf_with_mac_keeps_host_for_another_device(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_wled: MagicMock,
+) -> None:
+    """Test zeroconf keeps the host when another device answers on the new one."""
+    mock_config_entry.add_to_hass(hass)
+    mock_wled.update.return_value.info.mac_address = "112233445566"
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_ZEROCONF},
+        data=ZeroconfServiceInfo(
+            ip_address=ip_address("192.168.1.124"),
+            ip_addresses=[ip_address("192.168.1.124")],
+            hostname="example.local.",
+            name="mock_name",
+            port=None,
+            properties={CONF_MAC: "aabbccddeeff"},
+            type="mock_type",
+        ),
+    )
+
+    # Offered as the new device it is, without touching the configured one.
+    assert result.get("type") is FlowResultType.FORM
+    assert result.get("step_id") == "zeroconf_confirm"
+    assert mock_config_entry.data[CONF_HOST] == "192.168.1.123"
+
+
+async def test_zeroconf_with_mac_keeps_host_when_unreachable(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_wled: MagicMock,
+) -> None:
+    """Test zeroconf keeps the host when the device doesn't answer on the new one."""
+    mock_config_entry.add_to_hass(hass)
+    mock_wled.update.side_effect = WLEDConnectionError
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_ZEROCONF},
+        data=ZeroconfServiceInfo(
+            ip_address=ip_address("192.168.1.124"),
+            ip_addresses=[ip_address("192.168.1.124")],
+            hostname="example.local.",
+            name="mock_name",
+            port=None,
+            properties={CONF_MAC: "aabbccddeeff"},
+            type="mock_type",
+        ),
+    )
+
+    assert result.get("type") is FlowResultType.ABORT
+    assert result.get("reason") == "cannot_connect"
+    assert mock_config_entry.data[CONF_HOST] == "192.168.1.123"
 
 
 @pytest.mark.usefixtures("mock_wled")

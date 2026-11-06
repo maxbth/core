@@ -12,11 +12,12 @@ from pypck.inputs import (
 from pypck.lcn_addr import LcnAddr
 from pypck.lcn_defs import KeyLockStateModifier, RelayStateModifier, Var, VarValue
 import pytest
+from pytest_homeassistant.common import async_fire_time_changed, snapshot_platform
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.lcn.helpers import get_device_connection
 from homeassistant.components.lcn.switch import SCAN_INTERVAL
-from homeassistant.components.switch import DOMAIN as DOMAIN_SWITCH
+from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     SERVICE_TURN_OFF,
@@ -30,8 +31,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .conftest import MockConfigEntry, MockDeviceConnection, init_integration
-
-from tests.common import async_fire_time_changed, snapshot_platform
 
 SWITCH_OUTPUT1 = "switch.testmodule_switch_output1"
 SWITCH_OUTPUT2 = "switch.testmodule_switch_output2"
@@ -63,7 +62,7 @@ async def test_output_turn_on(hass: HomeAssistant, entry: MockConfigEntry) -> No
         dim_output.return_value = False
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_OUTPUT1},
             blocking=True,
@@ -79,7 +78,7 @@ async def test_output_turn_on(hass: HomeAssistant, entry: MockConfigEntry) -> No
         dim_output.return_value = True
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_OUTPUT1},
             blocking=True,
@@ -97,7 +96,7 @@ async def test_output_turn_off(hass: HomeAssistant, entry: MockConfigEntry) -> N
 
     with patch.object(MockDeviceConnection, "dim_output") as dim_output:
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_OUTPUT1},
             blocking=True,
@@ -107,7 +106,7 @@ async def test_output_turn_off(hass: HomeAssistant, entry: MockConfigEntry) -> N
         dim_output.return_value = False
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_OFF,
             {ATTR_ENTITY_ID: SWITCH_OUTPUT1},
             blocking=True,
@@ -123,7 +122,7 @@ async def test_output_turn_off(hass: HomeAssistant, entry: MockConfigEntry) -> N
         dim_output.return_value = True
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_OFF,
             {ATTR_ENTITY_ID: SWITCH_OUTPUT1},
             blocking=True,
@@ -147,7 +146,7 @@ async def test_relay_turn_on(hass: HomeAssistant, entry: MockConfigEntry) -> Non
         control_relays.return_value = False
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_RELAY1},
             blocking=True,
@@ -163,7 +162,7 @@ async def test_relay_turn_on(hass: HomeAssistant, entry: MockConfigEntry) -> Non
         control_relays.return_value = True
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_RELAY1},
             blocking=True,
@@ -184,7 +183,7 @@ async def test_relay_turn_off(hass: HomeAssistant, entry: MockConfigEntry) -> No
         states[0] = RelayStateModifier.OFF
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_RELAY1},
             blocking=True,
@@ -194,7 +193,7 @@ async def test_relay_turn_off(hass: HomeAssistant, entry: MockConfigEntry) -> No
         control_relays.return_value = False
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_OFF,
             {ATTR_ENTITY_ID: SWITCH_RELAY1},
             blocking=True,
@@ -210,7 +209,7 @@ async def test_relay_turn_off(hass: HomeAssistant, entry: MockConfigEntry) -> No
         control_relays.return_value = True
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_OFF,
             {ATTR_ENTITY_ID: SWITCH_RELAY1},
             blocking=True,
@@ -233,7 +232,7 @@ async def test_regulatorlock_turn_on(
         lock_regulator.return_value = False
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_REGULATOR1},
             blocking=True,
@@ -249,7 +248,7 @@ async def test_regulatorlock_turn_on(
         lock_regulator.return_value = True
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_REGULATOR1},
             blocking=True,
@@ -269,7 +268,7 @@ async def test_regulatorlock_turn_off(
 
     with patch.object(MockDeviceConnection, "lock_regulator") as lock_regulator:
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_REGULATOR1},
             blocking=True,
@@ -279,7 +278,7 @@ async def test_regulatorlock_turn_off(
         lock_regulator.return_value = False
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_OFF,
             {ATTR_ENTITY_ID: SWITCH_REGULATOR1},
             blocking=True,
@@ -295,7 +294,7 @@ async def test_regulatorlock_turn_off(
         lock_regulator.return_value = True
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_OFF,
             {ATTR_ENTITY_ID: SWITCH_REGULATOR1},
             blocking=True,
@@ -319,7 +318,7 @@ async def test_keylock_turn_on(hass: HomeAssistant, entry: MockConfigEntry) -> N
         lock_keys.return_value = False
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_KEYLOCKK1},
             blocking=True,
@@ -335,7 +334,7 @@ async def test_keylock_turn_on(hass: HomeAssistant, entry: MockConfigEntry) -> N
         lock_keys.return_value = True
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_KEYLOCKK1},
             blocking=True,
@@ -356,7 +355,7 @@ async def test_keylock_turn_off(hass: HomeAssistant, entry: MockConfigEntry) -> 
         states[0] = KeyLockStateModifier.OFF
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: SWITCH_KEYLOCKK1},
             blocking=True,
@@ -366,7 +365,7 @@ async def test_keylock_turn_off(hass: HomeAssistant, entry: MockConfigEntry) -> 
         lock_keys.return_value = False
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_OFF,
             {ATTR_ENTITY_ID: SWITCH_KEYLOCKK1},
             blocking=True,
@@ -382,7 +381,7 @@ async def test_keylock_turn_off(hass: HomeAssistant, entry: MockConfigEntry) -> 
         lock_keys.return_value = True
 
         await hass.services.async_call(
-            DOMAIN_SWITCH,
+            SWITCH_DOMAIN,
             SERVICE_TURN_OFF,
             {ATTR_ENTITY_ID: SWITCH_KEYLOCKK1},
             blocking=True,

@@ -28,14 +28,11 @@
     }
   },
   "exceptions": {
-    "integration_not_found": {
-      "message": "Integration \"{target}\" not found in registry."
+    "location_migration_failed": {
+      "message": "Failed to migrate the location to the new format."
     },
     "no_data_received": {
       "message": "No data received from Stookwijzer."
-    },
-    "not_loaded": {
-      "message": "{target} is not loaded."
     }
   },
   "issues": {

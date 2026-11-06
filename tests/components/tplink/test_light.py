@@ -1,7 +1,5 @@
 """Tests for light platform."""
 
-from __future__ import annotations
-
 from datetime import timedelta
 import re
 from unittest.mock import MagicMock, PropertyMock
@@ -18,13 +16,9 @@ from kasa import (
 from kasa.interfaces import LightEffect
 from kasa.iot import IotDevice
 import pytest
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from homeassistant.components import tplink
-from homeassistant.components.homeassistant.scene import (
-    CONF_SCENE_ID,
-    CONF_SNAPSHOT,
-    SERVICE_CREATE,
-)
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_COLOR_MODE,
@@ -43,9 +37,13 @@ from homeassistant.components.light import (
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
 )
-from homeassistant.components.scene import DOMAIN as SCENE_DOMAIN
+from homeassistant.components.scene import (
+    DOMAIN as SCENE_DOMAIN,
+    SceneService,
+    SceneServiceArgument,
+)
 from homeassistant.components.tplink.const import DOMAIN
-from homeassistant.components.tplink.light import (
+from homeassistant.components.tplink.services import (
     SERVICE_RANDOM_EFFECT,
     SERVICE_SEQUENCE_EFFECT,
 )
@@ -71,8 +69,6 @@ from . import (
     _patch_single_discovery,
 )
 from .const import DEVICE_ID, MAC_ADDRESS
-
-from tests.common import MockConfigEntry, async_fire_time_changed
 
 
 @pytest.mark.parametrize(
@@ -891,8 +887,16 @@ async def test_smart_strip_custom_random_effect(hass: HomeAssistant) -> None:
         domain=DOMAIN, data={CONF_HOST: "127.0.0.1"}, unique_id=MAC_ADDRESS
     )
     already_migrated_config_entry.add_to_hass(hass)
+
+    features = [
+        _mocked_feature("brightness", value=50),
+        _mocked_feature("hsv", value=(10, 30, 5)),
+        _mocked_feature(
+            "color_temp", value=4000, minimum_value=4000, maximum_value=9000
+        ),
+    ]
     device = _mocked_device(
-        modules=[Module.Light, Module.LightEffect], alias="my_light"
+        modules=[Module.Light, Module.LightEffect], alias="my_light", features=features
     )
     light = device.modules[Module.Light]
     light_effect = device.modules[Module.LightEffect]
@@ -1075,8 +1079,15 @@ async def test_smart_strip_effect_service_error(
         domain=DOMAIN, data={CONF_HOST: "127.0.0.1"}, unique_id=MAC_ADDRESS
     )
     already_migrated_config_entry.add_to_hass(hass)
+    features = [
+        _mocked_feature("brightness", value=50),
+        _mocked_feature("hsv", value=(10, 30, 5)),
+        _mocked_feature(
+            "color_temp", value=4000, minimum_value=4000, maximum_value=9000
+        ),
+    ]
     device = _mocked_device(
-        modules=[Module.Light, Module.LightEffect], alias="my_light"
+        modules=[Module.Light, Module.LightEffect], alias="my_light", features=features
     )
     light_effect = device.modules[Module.LightEffect]
 
@@ -1154,8 +1165,15 @@ async def test_smart_strip_custom_sequence_effect(hass: HomeAssistant) -> None:
         domain=DOMAIN, data={CONF_HOST: "127.0.0.1"}, unique_id=MAC_ADDRESS
     )
     already_migrated_config_entry.add_to_hass(hass)
+    features = [
+        _mocked_feature("brightness", value=50),
+        _mocked_feature("hsv", value=(10, 30, 5)),
+        _mocked_feature(
+            "color_temp", value=4000, minimum_value=4000, maximum_value=9000
+        ),
+    ]
     device = _mocked_device(
-        modules=[Module.Light, Module.LightEffect], alias="my_light"
+        modules=[Module.Light, Module.LightEffect], alias="my_light", features=features
     )
     light_effect = device.modules[Module.LightEffect]
 
@@ -1349,8 +1367,11 @@ async def test_scene_effect_light(
 
     await hass.services.async_call(
         SCENE_DOMAIN,
-        SERVICE_CREATE,
-        {CONF_SCENE_ID: "effect_off_scene", CONF_SNAPSHOT: [entity_id]},
+        SceneService.CREATE,
+        {
+            SceneServiceArgument.SCENE_ID: "effect_off_scene",
+            SceneServiceArgument.SNAPSHOT_ENTITIES: [entity_id],
+        },
         blocking=True,
     )
     await hass.async_block_till_done()

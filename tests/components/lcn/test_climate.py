@@ -7,6 +7,7 @@ from pypck.inputs import ModStatusVar, Unknown
 from pypck.lcn_addr import LcnAddr
 from pypck.lcn_defs import Var, VarUnit, VarValue
 import pytest
+from pytest_homeassistant.common import async_fire_time_changed, snapshot_platform
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.climate import (
@@ -14,7 +15,7 @@ from homeassistant.components.climate import (
     ATTR_HVAC_MODE,
     ATTR_TARGET_TEMP_HIGH,
     ATTR_TARGET_TEMP_LOW,
-    DOMAIN as DOMAIN_CLIMATE,
+    DOMAIN as CLIMATE_DOMAIN,
     SERVICE_SET_HVAC_MODE,
     SERVICE_SET_TEMPERATURE,
     HVACMode,
@@ -32,8 +33,6 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 
 from .conftest import MockConfigEntry, MockDeviceConnection, init_integration
-
-from tests.common import async_fire_time_changed, snapshot_platform
 
 CLIMATE_CLIMATE1 = "climate.testmodule_climate1"
 
@@ -57,7 +56,7 @@ async def test_set_hvac_mode_heat(hass: HomeAssistant, entry: MockConfigEntry) -
 
     with patch.object(MockDeviceConnection, "lock_regulator") as lock_regulator:
         await hass.services.async_call(
-            DOMAIN_CLIMATE,
+            CLIMATE_DOMAIN,
             SERVICE_SET_HVAC_MODE,
             {
                 ATTR_ENTITY_ID: CLIMATE_CLIMATE1,
@@ -70,7 +69,7 @@ async def test_set_hvac_mode_heat(hass: HomeAssistant, entry: MockConfigEntry) -
         lock_regulator.return_value = False
 
         await hass.services.async_call(
-            DOMAIN_CLIMATE,
+            CLIMATE_DOMAIN,
             SERVICE_SET_HVAC_MODE,
             {
                 ATTR_ENTITY_ID: CLIMATE_CLIMATE1,
@@ -90,7 +89,7 @@ async def test_set_hvac_mode_heat(hass: HomeAssistant, entry: MockConfigEntry) -
         lock_regulator.return_value = True
 
         await hass.services.async_call(
-            DOMAIN_CLIMATE,
+            CLIMATE_DOMAIN,
             SERVICE_SET_HVAC_MODE,
             {
                 ATTR_ENTITY_ID: CLIMATE_CLIMATE1,
@@ -118,7 +117,7 @@ async def test_set_hvac_mode_off(hass: HomeAssistant, entry: MockConfigEntry) ->
         lock_regulator.return_value = False
 
         await hass.services.async_call(
-            DOMAIN_CLIMATE,
+            CLIMATE_DOMAIN,
             SERVICE_SET_HVAC_MODE,
             {
                 ATTR_ENTITY_ID: CLIMATE_CLIMATE1,
@@ -138,7 +137,7 @@ async def test_set_hvac_mode_off(hass: HomeAssistant, entry: MockConfigEntry) ->
         lock_regulator.return_value = True
 
         await hass.services.async_call(
-            DOMAIN_CLIMATE,
+            CLIMATE_DOMAIN,
             SERVICE_SET_HVAC_MODE,
             {
                 ATTR_ENTITY_ID: CLIMATE_CLIMATE1,
@@ -167,7 +166,7 @@ async def test_set_temperature(hass: HomeAssistant, entry: MockConfigEntry) -> N
 
         with pytest.raises(ServiceValidationError):
             await hass.services.async_call(
-                DOMAIN_CLIMATE,
+                CLIMATE_DOMAIN,
                 SERVICE_SET_TEMPERATURE,
                 {
                     ATTR_ENTITY_ID: CLIMATE_CLIMATE1,
@@ -184,7 +183,7 @@ async def test_set_temperature(hass: HomeAssistant, entry: MockConfigEntry) -> N
         var_abs.return_value = False
 
         await hass.services.async_call(
-            DOMAIN_CLIMATE,
+            CLIMATE_DOMAIN,
             SERVICE_SET_TEMPERATURE,
             {ATTR_ENTITY_ID: CLIMATE_CLIMATE1, ATTR_TEMPERATURE: 25.5},
             blocking=True,
@@ -201,7 +200,7 @@ async def test_set_temperature(hass: HomeAssistant, entry: MockConfigEntry) -> N
         var_abs.return_value = True
 
         await hass.services.async_call(
-            DOMAIN_CLIMATE,
+            CLIMATE_DOMAIN,
             SERVICE_SET_TEMPERATURE,
             {ATTR_ENTITY_ID: CLIMATE_CLIMATE1, ATTR_TEMPERATURE: 25.5},
             blocking=True,

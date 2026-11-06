@@ -15,6 +15,7 @@ from deebot_client.commands.json import (
     SetSafeProtect,
     SetTrueDetect,
 )
+from deebot_client.commands.json.auto_empty import SetAutoEmpty
 from deebot_client.events import (
     AdvancedModeEvent,
     BorderSpinEvent,
@@ -27,13 +28,14 @@ from deebot_client.events import (
     MoveUpWarningEvent,
     SafeProtectEvent,
     TrueDetectEvent,
+    auto_empty,
 )
 import pytest
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.ecovacs.const import DOMAIN
 from homeassistant.components.ecovacs.controller import EcovacsController
-from homeassistant.components.switch import DOMAIN as PLATFORM_DOMAIN
+from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     SERVICE_TURN_OFF,
@@ -157,6 +159,11 @@ class SwitchTestCase:
                     BorderSpinEvent(True),
                     SetBorderSpin,
                 ),
+                SwitchTestCase(
+                    "switch.dbmini_auto_empty",
+                    auto_empty.AutoEmptyEvent(True, auto_empty.Frequency.AUTO),
+                    SetAutoEmpty,
+                ),
             ],
         ),
     ],
@@ -196,7 +203,7 @@ async def test_switch_entities(
 
         device._execute_command.reset_mock()
         await hass.services.async_call(
-            PLATFORM_DOMAIN,
+            SWITCH_DOMAIN,
             SERVICE_TURN_OFF,
             {ATTR_ENTITY_ID: entity_id},
             blocking=True,
@@ -205,7 +212,7 @@ async def test_switch_entities(
 
         device._execute_command.reset_mock()
         await hass.services.async_call(
-            PLATFORM_DOMAIN,
+            SWITCH_DOMAIN,
             SERVICE_TURN_ON,
             {ATTR_ENTITY_ID: entity_id},
             blocking=True,

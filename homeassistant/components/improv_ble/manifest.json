@@ -7,11 +7,13 @@
       "service_uuid": "00467768-6228-2272-4663-277478268000"
     }
   ],
+  "categories": ["diy_makers.boards_hardware"],
   "codeowners": ["@emontnemery"],
   "config_flow": true,
+  "connectivity": ["bluetooth"],
   "dependencies": ["bluetooth_adapters"],
   "documentation": "https://www.home-assistant.io/integrations/improv_ble",
   "integration_type": "device",
   "iot_class": "local_polling",
-  "requirements": ["py-improv-ble-client==1.0.3"]
+  "requirements": ["py-improv-ble-client==2.0.1"]
 }

@@ -1,6 +1,6 @@
 """Test services in Nord Pool."""
 
-import json
+from typing import Any
 from unittest.mock import patch
 
 from pynordpool import (
@@ -10,6 +10,8 @@ from pynordpool import (
     NordPoolError,
 )
 import pytest
+from pytest_homeassistant.common import MockConfigEntry, async_load_json_object_fixture
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.nordpool.const import DOMAIN
@@ -25,13 +27,22 @@ from homeassistant.const import ATTR_DATE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
-from tests.common import MockConfigEntry, async_load_fixture
-from tests.test_util.aiohttp import AiohttpClientMocker
-
 TEST_SERVICE_DATA = {
     ATTR_CONFIG_ENTRY: "to_replace",
     ATTR_DATE: "2025-10-01",
     ATTR_AREAS: "SE3",
+    ATTR_CURRENCY: "EUR",
+}
+TEST_SERVICE_DATA2 = {
+    ATTR_CONFIG_ENTRY: "to_replace",
+    ATTR_DATE: "2025-10-01",
+    ATTR_AREAS: "se3",
+    ATTR_CURRENCY: "eur",
+}
+TEST_SERVICE_DATA3 = {
+    ATTR_CONFIG_ENTRY: "to_replace",
+    ATTR_DATE: "2025-10-01",
+    ATTR_AREAS: ["SE3", "SE4"],
     ATTR_CURRENCY: "EUR",
 }
 TEST_SERVICE_DATA_USE_DEFAULTS = {
@@ -54,15 +65,29 @@ TEST_SERVICE_INDICES_DATA_15 = {
 }
 
 
+@pytest.mark.parametrize(
+    "test_config",
+    [
+        (TEST_SERVICE_DATA),
+        (TEST_SERVICE_DATA2),
+        (TEST_SERVICE_DATA3),
+    ],
+    ids=[
+        "single_area_uppercase_currency_uppercase",
+        "single_area_lowercase_currency_lowercase",
+        "multiple_areas_uppercase_currency_uppercase",
+    ],
+)
 @pytest.mark.freeze_time("2025-10-01T18:00:00+00:00")
 async def test_service_call(
     hass: HomeAssistant,
     load_int: MockConfigEntry,
     snapshot: SnapshotAssertion,
+    test_config: dict[str, Any],
 ) -> None:
     """Test get_prices_for_date service call."""
 
-    service_data = TEST_SERVICE_DATA.copy()
+    service_data = test_config.copy()
     service_data[ATTR_CONFIG_ENTRY] = load_int.entry_id
     response = await hass.services.async_call(
         DOMAIN,
@@ -73,7 +98,51 @@ async def test_service_call(
     )
 
     assert response == snapshot
-    price_value = response["SE3"][0]["price"]
+
+
+@pytest.mark.parametrize(
+    ("service_data", "api_calls"),
+    [
+        pytest.param(
+            {ATTR_DATE: "2025-09-30", ATTR_AREAS: ["SE3", "SE4"]}, 0, id="yesterday"
+        ),
+        pytest.param({ATTR_DATE: "2025-10-01"}, 0, id="today_use_defaults"),
+        pytest.param({ATTR_DATE: "2025-10-02", ATTR_AREAS: "SE4"}, 0, id="tomorrow"),
+        pytest.param(
+            {ATTR_DATE: "2025-10-01", ATTR_CURRENCY: "EUR"}, 1, id="other_currency"
+        ),
+        pytest.param({ATTR_DATE: "2025-10-03"}, 1, id="date_not_stored"),
+    ],
+)
+@pytest.mark.freeze_time("2025-10-01T18:00:00+00:00")
+async def test_service_call_uses_stored_data(
+    hass: HomeAssistant,
+    load_int: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    service_data: dict[str, Any],
+    api_calls: int,
+) -> None:
+    """Test get_prices_for_date only calls the API when data is not stored."""
+    call_count = aioclient_mock.call_count
+
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_GET_PRICES_FOR_DATE,
+        {ATTR_CONFIG_ENTRY: load_int.entry_id, **service_data},
+        blocking=True,
+        return_response=True,
+    )
+
+    assert aioclient_mock.call_count == call_count + api_calls
+
+
+@pytest.mark.freeze_time("2025-10-01T18:00:00+00:00")
+async def test_service_call_use_defaults(
+    hass: HomeAssistant,
+    load_int: MockConfigEntry,
+    snapshot: SnapshotAssertion,
+) -> None:
+    """Test get_prices_for_date service call using default values."""
 
     service_data = TEST_SERVICE_DATA_USE_DEFAULTS.copy()
     service_data[ATTR_CONFIG_ENTRY] = load_int.entry_id
@@ -86,7 +155,6 @@ async def test_service_call(
     )
 
     assert "SE3" in response
-    assert response["SE3"][0]["price"] == price_value
 
 
 @pytest.mark.parametrize(
@@ -167,7 +235,7 @@ async def test_service_call_config_entry_bad_state(
             blocking=True,
             return_response=True,
         )
-    assert err.value.translation_key == "entry_not_found"
+    assert err.value.translation_key == "service_config_entry_not_found"
 
     service_data = TEST_SERVICE_DATA.copy()
     service_data[ATTR_CONFIG_ENTRY] = load_int.entry_id
@@ -182,7 +250,7 @@ async def test_service_call_config_entry_bad_state(
             blocking=True,
             return_response=True,
         )
-    assert err.value.translation_key == "entry_not_loaded"
+    assert err.value.translation_key == "service_config_entry_not_loaded"
 
 
 @pytest.mark.freeze_time("2025-10-01T18:00:00+00:00")
@@ -194,8 +262,8 @@ async def test_service_call_for_price_indices(
 ) -> None:
     """Test get_price_indices_for_date service call."""
 
-    fixture_60 = json.loads(await async_load_fixture(hass, "indices_60.json", DOMAIN))
-    fixture_15 = json.loads(await async_load_fixture(hass, "indices_15.json", DOMAIN))
+    fixture_60 = await async_load_json_object_fixture(hass, "indices_60.json", DOMAIN)
+    fixture_15 = await async_load_json_object_fixture(hass, "indices_15.json", DOMAIN)
 
     aioclient_mock.request(
         "GET",

@@ -2,7 +2,8 @@
 
 from unittest.mock import AsyncMock, patch
 
-import pytest
+from pytest_homeassistant.common import snapshot_platform
+from pytest_homeassistant.typing import WebSocketGenerator
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.backup.const import DOMAIN
@@ -14,11 +15,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .common import setup_backup_integration
 
-from tests.common import snapshot_platform
-from tests.typing import WebSocketGenerator
 
-
-@pytest.mark.usefixtures("mock_backup_generation")
 async def test_event_entity(
     hass: HomeAssistant,
     hass_ws_client: WebSocketGenerator,
@@ -34,7 +31,6 @@ async def test_event_entity(
     await snapshot_platform(hass, entity_registry, snapshot, entry.entry_id)
 
 
-@pytest.mark.usefixtures("mock_backup_generation")
 async def test_event_entity_backup_completed(
     hass: HomeAssistant,
     hass_ws_client: WebSocketGenerator,
@@ -66,7 +62,6 @@ async def test_event_entity_backup_completed(
     assert state.attributes[ATTR_FAILED_REASON] is None
 
 
-@pytest.mark.usefixtures("mock_backup_generation")
 async def test_event_entity_backup_failed(
     hass: HomeAssistant,
     hass_ws_client: WebSocketGenerator,

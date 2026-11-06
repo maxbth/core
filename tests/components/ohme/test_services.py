@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from ohme import ChargeSlot
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.ohme.const import DOMAIN
@@ -17,8 +18,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
 from . import setup_integration
-
-from tests.common import MockConfigEntry
 
 
 async def test_list_charge_slots(
@@ -85,9 +84,7 @@ async def test_list_charge_slots_exception(
     await setup_integration(hass, mock_config_entry)
 
     # Test error
-    with pytest.raises(
-        ServiceValidationError, match="Invalid config entry provided. Got invalid"
-    ):
+    with pytest.raises(ServiceValidationError) as err:
         await hass.services.async_call(
             DOMAIN,
             SERVICE_LIST_CHARGE_SLOTS,
@@ -95,3 +92,4 @@ async def test_list_charge_slots_exception(
             blocking=True,
             return_response=True,
         )
+    assert err.value.translation_key == "service_config_entry_not_found"

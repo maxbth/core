@@ -136,6 +136,10 @@ HOMEKIT = {
         "always_discover": True,
         "domain": "lifx",
     },
+    "LIFX Mirror": {
+        "always_discover": True,
+        "domain": "lifx",
+    },
     "LIFX Neon": {
         "always_discover": True,
         "domain": "lifx",
@@ -145,6 +149,10 @@ HOMEKIT = {
         "domain": "lifx",
     },
     "LIFX PAR38": {
+        "always_discover": True,
+        "domain": "lifx",
+    },
+    "LIFX Path": {
         "always_discover": True,
         "domain": "lifx",
     },
@@ -161,6 +169,10 @@ HOMEKIT = {
         "domain": "lifx",
     },
     "LIFX Round": {
+        "always_discover": True,
+        "domain": "lifx",
+    },
+    "LIFX Spot": {
         "always_discover": True,
         "domain": "lifx",
     },
@@ -243,6 +255,10 @@ HOMEKIT = {
     "Sensibo": {
         "always_discover": True,
         "domain": "sensibo",
+    },
+    "Slide": {
+        "always_discover": True,
+        "domain": "slide_local",
     },
     "Smart Bridge": {
         "always_discover": False,
@@ -520,6 +536,16 @@ ZEROCONF = {
             "domain": "freebox",
         },
     ],
+    "_gasleser._tcp.local.": [
+        {
+            "domain": "energieleser",
+        },
+    ],
+    "_gaspulse._tcp.local.": [
+        {
+            "domain": "energieleser",
+        },
+    ],
     "_googlecast._tcp.local.": [
         {
             "domain": "cast",
@@ -537,6 +563,11 @@ ZEROCONF = {
     "_hap._udp.local.": [
         {
             "domain": "homekit_controller",
+        },
+    ],
+    "_haven._tcp.local.": [
+        {
+            "domain": "haven_iaq",
         },
     ],
     "_heos-audio._tcp.local.": [
@@ -566,6 +597,12 @@ ZEROCONF = {
     ],
     "_http._tcp.local.": [
         {
+            "domain": "airq",
+            "properties": {
+                "device": "air-q",
+            },
+        },
+        {
             "domain": "awair",
             "name": "awair*",
         },
@@ -578,16 +615,52 @@ ZEROCONF = {
             "name": "bsb-lan*",
         },
         {
+            "domain": "duco",
+            "name": "duco [[][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][]].*",
+        },
+        {
             "domain": "eheimdigital",
             "name": "eheimdigital._http._tcp.local.",
+        },
+        {
+            "domain": "hdfury",
+            "name": "diva-*",
+        },
+        {
+            "domain": "hdfury",
+            "name": "vertex2-*",
+        },
+        {
+            "domain": "hdfury",
+            "name": "vrroom-*",
+        },
+        {
+            "domain": "homevolt",
+            "name": "homevolt*",
+        },
+        {
+            "domain": "indevolt",
+            "name": "igen_fw*",
         },
         {
             "domain": "lektrico",
             "name": "lektrico*",
         },
         {
+            "domain": "liebherr",
+            "name": "liebherr*",
+        },
+        {
             "domain": "loqed",
             "name": "loqed*",
+        },
+        {
+            "domain": "lunatone",
+            "properties": {
+                "manufacturer": "lunatone industrielle elektronik gmbh",
+                "type": "dali-2-*",
+                "uid": "*",
+            },
         },
         {
             "domain": "nam",
@@ -605,6 +678,10 @@ ZEROCONF = {
         },
         {
             "domain": "powerfox",
+            "name": "powerfox*",
+        },
+        {
+            "domain": "powerfox_local",
             "name": "powerfox*",
         },
         {
@@ -639,6 +716,20 @@ ZEROCONF = {
                 "vendor": "tailwind",
             },
         },
+        {
+            "domain": "velux",
+            "name": "velux_klf_lan_*",
+        },
+    ],
+    "_https._tcp.local.": [
+        {
+            "domain": "grandstream_home",
+            "name": "gds_*",
+        },
+        {
+            "domain": "grandstream_home",
+            "name": "gsc_*",
+        },
     ],
     "_hue._tcp.local.": [
         {
@@ -648,6 +739,11 @@ ZEROCONF = {
     "_hwenergy._tcp.local.": [
         {
             "domain": "homewizard",
+        },
+    ],
+    "_indi-allsky._tcp.local.": [
+        {
+            "domain": "indi_allsky",
         },
     ],
     "_iometer._tcp.local.": [
@@ -665,6 +761,11 @@ ZEROCONF = {
             "domain": "ipp",
         },
     ],
+    "_kiosker._tcp.local.": [
+        {
+            "domain": "kiosker",
+        },
+    ],
     "_kizbox._tcp.local.": [
         {
             "domain": "overkiz",
@@ -677,9 +778,17 @@ ZEROCONF = {
             "name": "gateway*",
         },
     ],
+    "_lifx._udp.local.": [
+        {
+            "domain": "lifx",
+        },
+    ],
     "_linkplay._tcp.local.": [
         {
             "domain": "linkplay",
+        },
+        {
+            "domain": "wiim",
         },
     ],
     "_lookin._tcp.local.": [
@@ -710,6 +819,12 @@ ZEROCONF = {
             "domain": "lutron_caseta",
             "properties": {
                 "SYSTYPE": "ra2select*",
+            },
+        },
+        {
+            "domain": "lutron_caseta",
+            "properties": {
+                "SYSTYPE": "athena*",
             },
         },
     ],
@@ -760,6 +875,11 @@ ZEROCONF = {
             "domain": "bluesound",
         },
     ],
+    "_mypv._tcp.local.": [
+        {
+            "domain": "my_pv",
+        },
+    ],
     "_nanoleafapi._tcp.local.": [
         {
             "domain": "nanoleaf",
@@ -770,6 +890,11 @@ ZEROCONF = {
             "domain": "nanoleaf",
         },
     ],
+    "_nrgkick._tcp.local.": [
+        {
+            "domain": "nrgkick",
+        },
+    ],
     "_nut._tcp.local.": [
         {
             "domain": "nut",
@@ -778,6 +903,11 @@ ZEROCONF = {
     "_octoprint._tcp.local.": [
         {
             "domain": "octoprint",
+        },
+    ],
+    "_openevse._tcp.local.": [
+        {
+            "domain": "openevse",
         },
     ],
     "_owserver._tcp.local.": [
@@ -805,9 +935,24 @@ ZEROCONF = {
             "domain": "plugwise",
         },
     ],
+    "_powerhub._udp.local.": [
+        {
+            "domain": "bitvis",
+        },
+    ],
+    "_powersensor._udp.local.": [
+        {
+            "domain": "powersensor_au",
+        },
+    ],
     "_powerview._tcp.local.": [
         {
             "domain": "hunterdouglas_powerview",
+        },
+    ],
+    "_prana._tcp.local.": [
+        {
+            "domain": "prana",
         },
     ],
     "_printer._tcp.local.": [
@@ -851,6 +996,15 @@ ZEROCONF = {
             "domain": "shelly",
         },
     ],
+    "_ship._tcp.local.": [
+        {
+            "domain": "e3dc",
+            "properties": {
+                "brand": "hager energy",
+                "id": "*",
+            },
+        },
+    ],
     "_sideplay._tcp.local.": [
         {
             "domain": "ecobee",
@@ -882,6 +1036,16 @@ ZEROCONF = {
     "_smoip._tcp.local.": [
         {
             "domain": "cambridge_audio",
+        },
+    ],
+    "_solaredge-modbus._tcp.local.": [
+        {
+            "domain": "solaredge_modbus",
+        },
+    ],
+    "_solarman._tcp.local.": [
+        {
+            "domain": "solarman",
         },
     ],
     "_sonos._tcp.local.": [
@@ -917,9 +1081,24 @@ ZEROCONF = {
             "domain": "cambridge_audio",
         },
     ],
+    "_stromleser._tcp.local.": [
+        {
+            "domain": "energieleser",
+        },
+    ],
     "_system-bridge._tcp.local.": [
         {
             "domain": "system_bridge",
+        },
+    ],
+    "_systemnexa2._tcp.local.": [
+        {
+            "domain": "systemnexa2",
+        },
+    ],
+    "_tbk_vmc._tcp.local.": [
+        {
+            "domain": "flow_it",
         },
     ],
     "_technove-stations._tcp.local.": [
@@ -953,9 +1132,39 @@ ZEROCONF = {
             "domain": "vizio",
         },
     ],
+    "_waermeleser._tcp.local.": [
+        {
+            "domain": "energieleser",
+        },
+    ],
+    "_wasserleser._tcp.local.": [
+        {
+            "domain": "energieleser",
+        },
+    ],
+    "_wattwaechter._tcp.local.": [
+        {
+            "domain": "wattwaechter",
+        },
+    ],
     "_wled._tcp.local.": [
         {
             "domain": "wled",
+        },
+    ],
+    "_workstation._tcp.local.": [
+        {
+            "domain": "hr_energy_qube",
+            "properties": {
+                "ProjectName": "deqsihpb*",
+                "Vendor": "000a5c",
+            },
+        },
+    ],
+    "_ws._tcp.local.": [
+        {
+            "domain": "hotspring",
+            "name": "watkins_spa*",
         },
     ],
     "_wyoming._tcp.local.": [

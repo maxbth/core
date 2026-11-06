@@ -1,12 +1,10 @@
 """Update coordinator for Bravia TV integration."""
 
-from __future__ import annotations
-
 from collections.abc import Awaitable, Callable, Coroutine, Iterable
 from datetime import datetime, timedelta
 from functools import wraps
 import logging
-from typing import Any, Concatenate, Final
+from typing import Any, Concatenate, Final, override
 
 from pybravia import (
     BraviaAuthError,
@@ -22,9 +20,14 @@ from homeassistant.components.media_player import MediaType
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_CLIENT_ID, CONF_PIN
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_NICKNAME,
@@ -56,8 +59,31 @@ def catch_braviatv_errors[_BraviaTVCoordinatorT: BraviaTVCoordinator, **_P](
         """Catch Bravia errors and log message."""
         try:
             await func(self, *args, **kwargs)
+        except BraviaNotFound as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="command_error_not_found",
+                translation_placeholders={
+                    "device": self.config_entry.title,
+                },
+            ) from err
+        except (BraviaConnectionError, BraviaConnectionTimeout, BraviaTurnedOff) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="command_error_offline",
+                translation_placeholders={
+                    "device": self.config_entry.title,
+                },
+            ) from err
         except BraviaError as err:
-            _LOGGER.error("Command error: %s", err)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="command_error",
+                translation_placeholders={
+                    "device": self.config_entry.title,
+                    "error": repr(err),
+                },
+            ) from err
         await self.async_request_refresh()
 
     return wrapper
@@ -130,6 +156,7 @@ class BraviaTVCoordinator(DataUpdateCoordinator[None]):
             if add_to_list and title not in self.source_list:
                 self.source_list.append(title)
 
+    @override
     async def _async_update_data(self) -> None:
         """Connect and fetch data."""
         try:
@@ -150,6 +177,9 @@ class BraviaTVCoordinator(DataUpdateCoordinator[None]):
             power_status = await self.client.get_power_status()
             self.is_on = power_status == "active"
             self.skipped_updates = 0
+            self.update_interval = (
+                timedelta(seconds=120) if power_status == "standby" else SCAN_INTERVAL
+            )
 
             if not self.system_info:
                 self.system_info = await self.client.get_system_info()
@@ -165,17 +195,35 @@ class BraviaTVCoordinator(DataUpdateCoordinator[None]):
             if self.skipped_updates < 10:
                 self.connected = False
                 self.skipped_updates += 1
-                _LOGGER.debug("Update skipped, Bravia API service is reloading")
+                _LOGGER.debug(
+                    "Update for %s skipped: the Bravia API service is reloading",
+                    self.config_entry.title,
+                )
                 return
-            raise UpdateFailed("Error communicating with device") from err
-        except (BraviaConnectionError, BraviaConnectionTimeout, BraviaTurnedOff):
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_error_not_found",
+                translation_placeholders={
+                    "device": self.config_entry.title,
+                },
+            ) from err
+        except BraviaConnectionError, BraviaConnectionTimeout, BraviaTurnedOff:
             self.is_on = False
             self.connected = False
-            _LOGGER.debug("Update skipped, Bravia TV is off")
+            _LOGGER.debug(
+                "Update for %s skipped: the TV is turned off", self.config_entry.title
+            )
         except BraviaError as err:
             self.is_on = False
             self.connected = False
-            raise UpdateFailed("Error communicating with device") from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_error",
+                translation_placeholders={
+                    "device": self.config_entry.title,
+                    "error": repr(err),
+                },
+            ) from err
 
     async def async_update_volume(self) -> None:
         """Update volume information."""
@@ -197,11 +245,13 @@ class BraviaTVCoordinator(DataUpdateCoordinator[None]):
         self.source = None
         if start_datetime := playing_info.get("startDateTime"):
             start_datetime = datetime.fromisoformat(start_datetime)
-            current_datetime = datetime.now().replace(tzinfo=start_datetime.tzinfo)
-            self.media_position = int(
-                (current_datetime - start_datetime).total_seconds()
-            )
-            self.media_position_updated_at = datetime.now()
+            if start_datetime.tzinfo is None:
+                start_datetime = start_datetime.replace(
+                    tzinfo=dt_util.get_default_time_zone()
+                )
+            now = dt_util.utcnow()
+            self.media_position = int((now - start_datetime).total_seconds())
+            self.media_position_updated_at = now
         else:
             self.media_position = None
             self.media_position_updated_at = None
@@ -263,7 +313,15 @@ class BraviaTVCoordinator(DataUpdateCoordinator[None]):
                         coarse_uri = uri
         if coarse_uri:
             return await self.async_source_start(coarse_uri, source_type)
-        raise ValueError(f"Not found {source_type}: {query}")
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="source_not_found",
+            translation_placeholders={
+                "device": self.config_entry.title,
+                "source_type": str(source_type),
+                "query": query,
+            },
+        )
 
     @catch_braviatv_errors
     async def async_turn_on(self) -> None:
@@ -332,7 +390,14 @@ class BraviaTVCoordinator(DataUpdateCoordinator[None]):
     ) -> None:
         """Play a piece of media."""
         if media_type not in (MediaType.APP, MediaType.CHANNEL):
-            raise ValueError(f"Invalid media type: {media_type}")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_media_type",
+                translation_placeholders={
+                    "device": self.config_entry.title,
+                    "media_type": str(media_type),
+                },
+            )
         await self.async_source_find(media_id, media_type)
 
     @catch_braviatv_errors
@@ -347,14 +412,13 @@ class BraviaTVCoordinator(DataUpdateCoordinator[None]):
             for cmd in command:
                 response = await self.client.send_command(cmd)
                 if not response:
-                    commands = await self.client.get_command_list()
-                    commands_keys = ", ".join(commands.keys())
-                    # Logging an error instead of raising a ValueError
-                    # https://github.com/home-assistant/core/pull/77329#discussion_r955768245
-                    _LOGGER.error(
-                        "Unsupported command: %s, list of available commands: %s",
-                        cmd,
-                        commands_keys,
+                    raise ServiceValidationError(
+                        translation_domain=DOMAIN,
+                        translation_key="unsupported_command",
+                        translation_placeholders={
+                            "device": self.config_entry.title,
+                            "command": cmd,
+                        },
                     )
 
     @catch_braviatv_errors
