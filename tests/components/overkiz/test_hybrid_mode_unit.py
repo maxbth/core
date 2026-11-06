@@ -524,3 +524,40 @@ async def test_reconfigure_cloud_to_local_when_local_exists(
     assert result["reason"] == "already_configured"
     assert cloud_entry.unique_id == f"{TEST_GATEWAY_ID}-cloud"
     assert cloud_entry.data["api_type"] == "cloud"
+
+
+@pytest.mark.parametrize("api_type", ["cloud", "local"])
+async def test_migration_minor_3_to_4_already_suffixed(
+    hass: HomeAssistant, api_type: str
+) -> None:
+    """Test migration keeps unique_ids already suffixed by early hybrid builds."""
+    mock_entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=f"{TEST_GATEWAY_ID}-{api_type}",
+        version=1,
+        minor_version=3,
+        data={"hub": TEST_SERVER, "api_type": api_type},
+    )
+    mock_entry.add_to_hass(hass)
+
+    await async_migrate_entry(hass, mock_entry)
+
+    assert mock_entry.minor_version == 4
+    assert mock_entry.unique_id == f"{TEST_GATEWAY_ID}-{api_type}"
+
+
+async def test_migration_minor_3_to_4_without_unique_id(hass: HomeAssistant) -> None:
+    """Test migration leaves entries without unique_id untouched."""
+    mock_entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=None,
+        version=1,
+        minor_version=3,
+        data={"hub": TEST_SERVER, "api_type": "cloud"},
+    )
+    mock_entry.add_to_hass(hass)
+
+    await async_migrate_entry(hass, mock_entry)
+
+    assert mock_entry.minor_version == 4
+    assert mock_entry.unique_id is None

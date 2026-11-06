@@ -384,16 +384,21 @@ async def async_migrate_entry(
         # can exist for the same gateway (hybrid mode).
         api_type = entry.data.get(CONF_API_TYPE, APIType.CLOUD)
         old_unique_id = entry.unique_id
-        new_unique_id = f"{old_unique_id}-{api_type}"
 
-        hass.config_entries.async_update_entry(
-            entry, unique_id=new_unique_id, minor_version=4
-        )
-        LOGGER.info(
-            "Migrated Overkiz entry unique_id from %s to %s",
-            old_unique_id,
-            new_unique_id,
-        )
+        # Early hybrid builds stored the suffixed unique_id at minor version 2,
+        # so skip entries that already carry an API type suffix.
+        if old_unique_id and not old_unique_id.endswith(
+            (f"-{APIType.LOCAL}", f"-{APIType.CLOUD}")
+        ):
+            new_unique_id = f"{old_unique_id}-{api_type}"
+            hass.config_entries.async_update_entry(entry, unique_id=new_unique_id)
+            LOGGER.info(
+                "Migrated Overkiz entry unique_id from %s to %s",
+                old_unique_id,
+                new_unique_id,
+            )
+
+        hass.config_entries.async_update_entry(entry, minor_version=4)
 
 
 async def _async_migrate_strenum_unique_ids(
